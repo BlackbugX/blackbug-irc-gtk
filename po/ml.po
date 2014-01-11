@@ -3,14 +3,15 @@
 # 
 # Translators:
 # bviktor, 2012
+# Thorne <thorne@null.net>, 2013
 # Thorne <thorne@null.net>, 2012
 msgid ""
 msgstr ""
 "Project-Id-Version: HexChat\n"
 "Report-Msgid-Bugs-To: www.hexchat.org\n"
 "POT-Creation-Date: 2013-09-08 01:16-0400\n"
-"PO-Revision-Date: 2013-09-08 05:21+0000\n"
-"Last-Translator: TingPing <tingping@tingping.se>\n"
+"PO-Revision-Date: 2013-11-20 09:21+0000\n"
+"Last-Translator: Thorne <thorne@null.net>\n"
 "Language-Team: Malayalam (http://www.transifex.com/projects/p/hexchat/language/ml/)\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -20,7 +21,7 @@ msgstr ""
 
 #: src/common/cfgfiles.c:797
 msgid "I'm busy"
-msgstr "Test"
+msgstr "ഞാൻ തിരക്കിലാണ് "
 
 #: src/common/cfgfiles.c:828
 msgid "Leaving"
@@ -28,7 +29,7 @@ msgstr "പോകുന്നു "
 
 #: src/common/dcc.c:72
 msgid "Waiting"
-msgstr "ത്തിരിക്കുന്നു"
+msgstr "കാത്തിരിക്കുന്നു"
 
 #: src/common/dcc.c:73
 msgid "Active"
