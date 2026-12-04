@@ -46,6 +46,7 @@
 /* ready-callback (defined after the column enum): refresh any userlist rows
  * whose user matches `uid` once that avatar has downloaded */
 static void cloudirc_ulist_avatar_ready (const char *uid, GdkPixbuf *pix, gpointer user);
+static void cloudirc_ulist_resync (session *sess);
 
 /* IRCCloud uid for a userlist row's User, or NULL (not IRCCloud) */
 static char *
@@ -88,9 +89,40 @@ enum
 	COL_PIX=0,		/* GdkPixbuf * */
 	COL_NICK=1,		/* char * */
 	COL_HOST=2,		/* char * */
-	COL_USER=3,		/* struct User * */
-	COL_GDKCOLOR=4	/* GdkColor * */
+	COL_USER=3,		/* struct User * — NULL on a section-header row */
+	COL_GDKCOLOR=4,	/* GdkColor * */
+	COL_TIER=5		/* int: tier index on a header row, else unused */
 };
+
+/* ---- CloudIRC / Blackbug.IRC: nicklist section headers ----
+ * OWNERS / OPERATORS / HALF-OPS / VOICED / USERS, like the webdesktop app.
+ * Header rows have COL_USER==NULL and carry their tier in COL_TIER. Grouping is
+ * only applied under an "ops" sort (modes 0 and 2); alpha sorts stay flat. */
+
+#define CLOUDIRC_GROUPS_ENABLED \
+	(prefs.hex_gui_ulist_sort == 0 || prefs.hex_gui_ulist_sort == 2)
+
+static const char *cloudirc_tier_label[5] =
+	{ "OWNERS", "OPERATORS", "HALF-OPS", "VOICED", "USERS" };
+
+/* muted grey for the header labels */
+static GdkColor cloudirc_hdr_color = { 0, 0x8b8b, 0x9393, 0xa7a7 };
+
+/* which section a user belongs to, from their highest prefix */
+static int
+cloudirc_user_tier (struct User *u)
+{
+	if (!u)
+		return 4;
+	switch (u->prefix[0])
+	{
+		case '~': case '&': case '!': return 0;	/* owner / admin */
+		case '@': return 1;						/* op */
+		case '%': return 2;						/* halfop */
+		case '+': return 3;						/* voice */
+		default:  return 4;						/* plain */
+	}
+}
 
 
 GdkPixbuf *
@@ -188,7 +220,7 @@ userlist_select (session *sess, char *name)
 		do
 		{
 			gtk_tree_model_get (model, &iter, COL_USER, &row_user, -1);
-			if (sess->server->p_cmp (row_user->nick, name) == 0)
+			if (row_user && sess->server->p_cmp (row_user->nick, name) == 0)
 			{
 				if (gtk_tree_selection_iter_is_selected (selection, &iter))
 					gtk_tree_selection_unselect_iter (selection, &iter);
@@ -240,6 +272,8 @@ userlist_selection_list (GtkWidget *widget, int *num_ret)
 		if (gtk_tree_selection_iter_is_selected (selection, &iter))
 		{
 			gtk_tree_model_get (model, &iter, COL_USER, &user, -1);
+			if (!user)	/* a section header, not a nick */
+				continue;
 			nicks[i] = g_strdup (user->nick);
 			i++;
 			nicks[i] = NULL;
@@ -269,6 +303,8 @@ fe_userlist_set_selected (struct session *sess)
 		{
 			gtk_tree_model_get (GTK_TREE_MODEL (store), &iter, COL_USER, &user, -1);
 
+			if (!user)	/* section header */
+				continue;
 			if (gtk_tree_selection_iter_is_selected (selection, &iter))
 				user->selected = 1;
 			else
@@ -337,6 +373,8 @@ fe_userlist_remove (session *sess, struct User *user)
 	val = adj->value;*/
 
 	gtk_list_store_remove (sess->res->user_model, iter);
+
+	cloudirc_ulist_resync (sess);	/* a section may now be empty */
 
 	/* is it the front-most tab? */
 /*	if (gtk_tree_view_get_model (GTK_TREE_VIEW (sess->gui->user_tree))
@@ -415,6 +453,88 @@ cloudirc_ulist_avatar_ready (const char *uid, GdkPixbuf *pix, gpointer user)
 	g_object_unref (circ);
 }
 
+/* Rebuild the section headers for one session's userlist: drop every existing
+ * header, note which tiers have members, then (re)insert exactly one header per
+ * populated tier. The sorted store slots each header above its section. */
+static void
+cloudirc_ulist_resync_one (session *sess)
+{
+	GtkListStore *store = sess->res->user_model;
+	GtkTreeModel *model = GTK_TREE_MODEL (store);
+	GtkTreeIter iter;
+	int present[5] = { 0, 0, 0, 0, 0 };
+	int i;
+
+	if (!CLOUDIRC_GROUPS_ENABLED)
+		return;
+
+	if (gtk_tree_model_get_iter_first (model, &iter))
+	{
+		gboolean valid = TRUE;
+		while (valid)
+		{
+			struct User *u = NULL;
+			gtk_tree_model_get (model, &iter, COL_USER, &u, -1);
+			if (!u)					/* an old header row: remove it */
+			{
+				valid = gtk_list_store_remove (store, &iter);
+				continue;
+			}
+			present[cloudirc_user_tier (u)] = 1;
+			valid = gtk_tree_model_iter_next (model, &iter);
+		}
+	}
+
+	for (i = 0; i < 5; i++)
+	{
+		if (!present[i])
+			continue;
+		gtk_list_store_insert_with_values (store, &iter, 0,
+			COL_PIX, NULL,
+			COL_NICK, _(cloudirc_tier_label[i]),
+			COL_HOST, NULL,
+			COL_USER, NULL,
+			COL_GDKCOLOR, &cloudirc_hdr_color,
+			COL_TIER, i,
+			-1);
+	}
+}
+
+static GSList *cloudirc_ulist_resync_pending = NULL;
+static guint   cloudirc_ulist_resync_id = 0;
+
+static gboolean
+cloudirc_ulist_resync_idle (gpointer unused)
+{
+	GSList *l;
+
+	(void) unused;
+	for (l = cloudirc_ulist_resync_pending; l; l = l->next)
+	{
+		session *sess = l->data;
+		/* the session may have closed between scheduling and now */
+		if (g_slist_find (sess_list, sess) && sess->res && sess->res->user_model)
+			cloudirc_ulist_resync_one (sess);
+	}
+	g_slist_free (cloudirc_ulist_resync_pending);
+	cloudirc_ulist_resync_pending = NULL;
+	cloudirc_ulist_resync_id = 0;
+	return FALSE;
+}
+
+/* schedule a (coalesced) header rebuild for this session */
+static void
+cloudirc_ulist_resync (session *sess)
+{
+	if (!CLOUDIRC_GROUPS_ENABLED)
+		return;
+	if (!g_slist_find (cloudirc_ulist_resync_pending, sess))
+		cloudirc_ulist_resync_pending =
+			g_slist_prepend (cloudirc_ulist_resync_pending, sess);
+	if (!cloudirc_ulist_resync_id)
+		cloudirc_ulist_resync_id = g_idle_add (cloudirc_ulist_resync_idle, NULL);
+}
+
 void
 fe_userlist_insert (session *sess, struct User *newuser, gboolean sel)
 {
@@ -481,6 +601,8 @@ fe_userlist_insert (session *sess, struct User *newuser, gboolean sel)
 			gtk_tree_selection_select_iter (gtk_tree_view_get_selection
 										(GTK_TREE_VIEW (sess->gui->user_tree)), &iter);
 	}
+
+	cloudirc_ulist_resync (sess);
 }
 
 void
@@ -552,15 +674,33 @@ userlist_alpha_cmp (GtkTreeModel *model, GtkTreeIter *iter_a, GtkTreeIter *iter_
 	return nick_cmp_alpha (user_a, user_b, ((session*)userdata)->server);
 }
 
+/* group-aware comparator: sections first (OWNERS..USERS), each header pinned
+ * above its own section, members alpha-sorted within. Sort direction is folded
+ * in here (the store is always ASCENDING) so the tiers never invert. */
 static int
-userlist_ops_cmp (GtkTreeModel *model, GtkTreeIter *iter_a, GtkTreeIter *iter_b, gpointer userdata)
+userlist_group_cmp (GtkTreeModel *model, GtkTreeIter *iter_a, GtkTreeIter *iter_b, gpointer userdata)
 {
-	struct User *user_a, *user_b;
+	struct User *ua = NULL, *ub = NULL;
+	int tier_a = 0, tier_b = 0, ta, tb, r;
 
-	gtk_tree_model_get (model, iter_a, COL_USER, &user_a, -1);
-	gtk_tree_model_get (model, iter_b, COL_USER, &user_b, -1);
+	gtk_tree_model_get (model, iter_a, COL_USER, &ua, COL_TIER, &tier_a, -1);
+	gtk_tree_model_get (model, iter_b, COL_USER, &ub, COL_TIER, &tier_b, -1);
 
-	return nick_cmp_az_ops (((session*)userdata)->server, user_a, user_b);
+	ta = ua ? cloudirc_user_tier (ua) : tier_a;
+	tb = ub ? cloudirc_user_tier (ub) : tier_b;
+	if (ta != tb)
+		return ta - tb;
+
+	/* same section: the header sorts to the top of it */
+	if (!ua && ub)
+		return -1;
+	if (!ub && ua)
+		return 1;
+	if (!ua && !ub)
+		return 0;
+
+	r = nick_cmp_alpha (ua, ub, ((session *) userdata)->server);
+	return (prefs.hex_gui_ulist_sort == 2) ? -r : r;
 }
 
 GtkListStore *
@@ -570,13 +710,13 @@ userlist_create_model (session *sess)
 	GtkTreeIterCompareFunc cmp_func;
 	GtkSortType sort_type;
 
-	store = gtk_list_store_new (5, GDK_TYPE_PIXBUF, G_TYPE_STRING, G_TYPE_STRING,
-										G_TYPE_POINTER, GDK_TYPE_COLOR);
+	store = gtk_list_store_new (6, GDK_TYPE_PIXBUF, G_TYPE_STRING, G_TYPE_STRING,
+										G_TYPE_POINTER, GDK_TYPE_COLOR, G_TYPE_INT);
 
 	switch (prefs.hex_gui_ulist_sort)
 	{
 	case 0:
-		cmp_func = userlist_ops_cmp;
+		cmp_func = userlist_group_cmp;	/* ops sort -> sectioned */
 		sort_type = GTK_SORT_ASCENDING;
 		break;
 	case 1:
@@ -584,8 +724,8 @@ userlist_create_model (session *sess)
 		sort_type = GTK_SORT_ASCENDING;
 		break;
 	case 2:
-		cmp_func = userlist_ops_cmp;
-		sort_type = GTK_SORT_DESCENDING;
+		cmp_func = userlist_group_cmp;	/* ops sort (desc within) -> sectioned */
+		sort_type = GTK_SORT_ASCENDING;
 		break;
 	case 3:
 		cmp_func = userlist_alpha_cmp;
@@ -718,6 +858,24 @@ userlist_click_cb (GtkWidget *widget, GdkEventButton *event, gpointer userdata)
 	return FALSE;
 }
 
+/* section-header rows (COL_USER==NULL) can't be selected */
+static gboolean
+cloudirc_ulist_selectable (GtkTreeSelection *sel, GtkTreeModel *model,
+						   GtkTreePath *path, gboolean cur_sel, gpointer d)
+{
+	GtkTreeIter iter;
+	struct User *u = NULL;
+
+	(void) sel; (void) cur_sel; (void) d;
+	if (gtk_tree_model_get_iter (model, &iter, path))
+	{
+		gtk_tree_model_get (model, &iter, COL_USER, &u, -1);
+		if (!u)
+			return FALSE;
+	}
+	return TRUE;
+}
+
 static gboolean
 userlist_key_cb (GtkWidget *wid, GdkEventKey *evt, gpointer userdata)
 {
@@ -765,6 +923,9 @@ userlist_create (GtkWidget *box)
 	gtk_tree_selection_set_mode (gtk_tree_view_get_selection
 										  (GTK_TREE_VIEW (treeview)),
 										  GTK_SELECTION_MULTIPLE);
+	gtk_tree_selection_set_select_function (gtk_tree_view_get_selection
+										  (GTK_TREE_VIEW (treeview)),
+										  cloudirc_ulist_selectable, NULL, NULL);
 
 	/* set up drops */
 	gtk_drag_dest_set (treeview, GTK_DEST_DEFAULT_ALL, dnd_dest_targets, 2,
@@ -830,6 +991,8 @@ fe_uselect (session *sess, char *word[], int do_clear, int scroll_to)
 			if (*word[0])
 			{
 				gtk_tree_model_get (model, &iter, COL_USER, &row_user, -1);
+				if (!row_user)	/* section header */
+					continue;
 				thisname = 0;
 				while ( *(name = word[thisname++]) )
 				{
