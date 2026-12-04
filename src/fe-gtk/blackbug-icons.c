@@ -4,6 +4,7 @@
 
 #include <cairo.h>
 #include <gtk/gtk.h>
+#include <pango/pangocairo.h>
 
 #include "pixmaps.h"
 #include "blackbug-icons.h"
@@ -160,66 +161,34 @@ draw_list (cairo_t *cr, double s)	/* util/notices: bullet list */
 	}
 }
 
-/* The 🐞 brand mark, drawn at `px` — used for every app logo (splash, About,
- * tray, window icon). Brand red, per the Blackbug identity (logo stays red). */
+/* The 🐞 brand mark at `px` — used for every app logo (splash, About, tray,
+ * window icon). We render the ACTUAL 🐞 emoji glyph (Noto Color Emoji) rather
+ * than drawing one, so it matches the emoji used everywhere else. */
 GdkPixbuf *
 ladybug_icon (int px)
 {
 	cairo_surface_t *s = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, px, px);
 	cairo_t *cr = cairo_create (s);
-	double S = px;
+	PangoLayout *pl;
+	PangoFontDescription *fd;
 	GdkPixbuf *pb;
-	int i;
-	/* black spots on the wings (x, y, r) — symmetric */
-	static const double spots[4][3] = {
-		{0.34, 0.54, 0.055}, {0.66, 0.54, 0.055},
-		{0.37, 0.74, 0.048}, {0.63, 0.74, 0.048},
-	};
+	int tw = 0, th = 0;
 
-	/* body (red dome) */
-	cairo_save (cr);
-	cairo_translate (cr, 0.5 * S, 0.58 * S);
-	cairo_scale (cr, 0.34 * S, 0.33 * S);
-	cairo_arc (cr, 0, 0, 1.0, 0, 2 * G_PI);
-	cairo_restore (cr);
-	cairo_set_source_rgb (cr, 0.85, 0.16, 0.16);
-	cairo_fill (cr);
+	pl = pango_cairo_create_layout (cr);
+	fd = pango_font_description_new ();
+	pango_font_description_set_family (fd, "Noto Color Emoji,Sans");
+	pango_font_description_set_absolute_size (fd, px * 0.86 * PANGO_SCALE);
+	pango_layout_set_font_description (pl, fd);
+	pango_layout_set_text (pl, "\360\237\220\236", -1);	/* 🐞 */
 
-	/* wing-split line */
-	cairo_set_source_rgb (cr, 0.09, 0.09, 0.11);
-	cairo_set_line_width (cr, 0.035 * S);
-	cairo_set_line_cap (cr, CAIRO_LINE_CAP_ROUND);
-	cairo_move_to (cr, 0.5 * S, 0.34 * S);
-	cairo_line_to (cr, 0.5 * S, 0.88 * S);
-	cairo_stroke (cr);
+	pango_layout_get_pixel_size (pl, &tw, &th);
+	cairo_move_to (cr, (px - tw) / 2.0, (px - th) / 2.0);
+	pango_cairo_show_layout (cr, pl);
 
-	/* spots */
-	cairo_set_source_rgb (cr, 0.09, 0.09, 0.11);
-	for (i = 0; i < 4; i++)
-	{
-		cairo_arc (cr, spots[i][0] * S, spots[i][1] * S, spots[i][2] * S, 0, 2 * G_PI);
-		cairo_fill (cr);
-	}
-
-	/* antennae */
-	cairo_set_line_width (cr, 0.03 * S);
-	cairo_move_to (cr, 0.43 * S, 0.19 * S); cairo_line_to (cr, 0.37 * S, 0.08 * S);
-	cairo_move_to (cr, 0.57 * S, 0.19 * S); cairo_line_to (cr, 0.63 * S, 0.08 * S);
-	cairo_stroke (cr);
-	cairo_arc (cr, 0.37 * S, 0.08 * S, 0.03 * S, 0, 2 * G_PI); cairo_fill (cr);
-	cairo_arc (cr, 0.63 * S, 0.08 * S, 0.03 * S, 0, 2 * G_PI); cairo_fill (cr);
-
-	/* head */
-	cairo_arc (cr, 0.5 * S, 0.30 * S, 0.155 * S, 0, 2 * G_PI);
-	cairo_set_source_rgb (cr, 0.11, 0.11, 0.13);
-	cairo_fill (cr);
-
-	/* eyes */
-	cairo_set_source_rgb (cr, 0.96, 0.96, 0.97);
-	cairo_arc (cr, 0.44 * S, 0.29 * S, 0.028 * S, 0, 2 * G_PI); cairo_fill (cr);
-	cairo_arc (cr, 0.56 * S, 0.29 * S, 0.028 * S, 0, 2 * G_PI); cairo_fill (cr);
-
+	pango_font_description_free (fd);
+	g_object_unref (pl);
 	cairo_destroy (cr);
+
 	pb = surface_to_pixbuf (s);
 	cairo_surface_destroy (s);
 	return pb;
