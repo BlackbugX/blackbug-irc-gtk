@@ -565,16 +565,16 @@ fe_userlist_insert (session *sess, struct User *newuser, gboolean sel)
 	else if (prefs.hex_gui_ulist_color)
 		nick_color = text_color_of(newuser->nick);
 
-	nick = newuser->nick;
-	if (!prefs.hex_gui_ulist_icons)
+	/* Blackbug / Neo: always show the mode prefix next to the nick
+	 * (@ = op, + = voice, % ~ & for halfop/owner/admin) — even with avatars
+	 * on, so the nicklist reads the same as Blackbug.IRC Neo. */
+	nick = g_malloc (strlen (newuser->nick) + 2);
+	if (newuser->prefix[0] == '\0' || newuser->prefix[0] == ' ')
+		strcpy (nick, newuser->nick);
+	else
 	{
-		nick = g_malloc (strlen (newuser->nick) + 2);
 		nick[0] = newuser->prefix[0];
-		if (nick[0] == '\0' || nick[0] == ' ')
-			strcpy (nick, newuser->nick);
-		else
-			strcpy (nick + 1, newuser->nick);
-		pix = NULL;
+		strcpy (nick + 1, newuser->nick);
 	}
 
 	gtk_list_store_insert_with_values (GTK_LIST_STORE (model), &iter, 0,
@@ -585,10 +585,7 @@ fe_userlist_insert (session *sess, struct User *newuser, gboolean sel)
 									COL_GDKCOLOR, nick_color ? &colors[nick_color] : NULL,
 								  -1);
 
-	if (!prefs.hex_gui_ulist_icons)
-	{
-		g_free (nick);
-	}
+	g_free (nick);
 
 	if (avatar)
 		g_object_unref (avatar);	/* the store took its own ref */

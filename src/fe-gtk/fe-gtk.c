@@ -349,7 +349,8 @@ fe_init (void)
 	cloudirc_theme_load_saved ();	/* CloudIRC: override colors[] with the saved theme */
 	key_init ();
 	pixmaps_init ();
-	cloudirc_splash_show ();	/* CloudIRC: logo + quote splash, auto-dismissed */
+	cloudirc_lock_gate ();	/* Blackbug: splash + username/password app-lock,
+							 * blocks until unlocked (Exit quits). */
 
 #ifdef HAVE_GTK_MAC
 	gtkosx_application_set_dock_icon_pixbuf (osx_app, pix_hexchat);

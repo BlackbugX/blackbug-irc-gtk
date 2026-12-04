@@ -8,4 +8,12 @@
  * destruction, so the caller never has to track or free it. */
 void cloudirc_splash_show (void);
 
+/* App-lock gate (Neo-style): blocks until the user sets up / enters their
+ * username+password. Must be called once, early, before the main window is
+ * built. Exits the process on Exit / window-close. */
+void cloudirc_lock_gate (void);
+
+/* The username of the unlocked session ("" until the gate has run). */
+const char *cloudirc_lock_username (void);
+
 #endif

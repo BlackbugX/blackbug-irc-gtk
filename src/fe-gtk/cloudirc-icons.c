@@ -162,7 +162,7 @@ draw_list (cairo_t *cr, double s)	/* util/notices: bullet list */
 
 /* The 🐞 brand mark, drawn at `px` — used for every app logo (splash, About,
  * tray, window icon). Brand red, per the Blackbug identity (logo stays red). */
-static GdkPixbuf *
+GdkPixbuf *
 ladybug_icon (int px)
 {
 	cairo_surface_t *s = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, px, px);

@@ -22,4 +22,7 @@ GdkPixbuf *cloudirc_pulse_icon (int px, int level);
  * owns the ref. */
 GdkPixbuf *cloudirc_ui_icon (const char *key, int px);
 
+/* The 🐞 brand mark drawn at `px` pixels (brand red). Caller owns the ref. */
+GdkPixbuf *ladybug_icon (int px);
+
 #endif
