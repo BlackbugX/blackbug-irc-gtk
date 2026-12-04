@@ -41,8 +41,8 @@
 #include "gtkutil.h"
 #include "maingui.h"
 #include "pixmaps.h"
-#include "cloudirc-splash.h"
-#include "cloudirc-themes.h"
+#include "blackbug-splash.h"
+#include "blackbug-themes.h"
 #include "chanlist.h"
 #include "joind.h"
 #include "xtext.h"
@@ -346,12 +346,12 @@ fe_init (void)
 		"class \"GtkRange\" style \"blackbug-flat\"\n");
 
 	palette_load ();
-	cloudirc_theme_load_saved ();	/* CloudIRC: override colors[] with the saved theme */
+	blackbug_theme_load_saved ();	/* CloudIRC: override colors[] with the saved theme */
 	key_init ();
 	pixmaps_init ();
-	cloudirc_lock_gate ();	/* Blackbug: username/password app-lock,
+	blackbug_lock_gate ();	/* Blackbug: username/password app-lock,
 							 * blocks until unlocked (Exit quits). */
-	cloudirc_splash_show ();	/* Neo-style splash AFTER unlock: 🐞 + a random
+	blackbug_splash_show ();	/* Neo-style splash AFTER unlock: 🐞 + a random
 							 * quote, covering the main window as it builds,
 							 * then auto-fades (like Neo's "loading buffers"). */
 
@@ -390,7 +390,7 @@ fe_main (void)
 void
 fe_splash_dismiss (void)
 {
-	cloudirc_splash_dismiss ();
+	blackbug_splash_dismiss ();
 }
 
 void
@@ -1209,9 +1209,9 @@ fe_server_event (server *serv, int type, int arg)
 
 	/* Blackbug: advance the startup splash on real connection milestones */
 	if (type == FE_SE_CONNECT)
-		cloudirc_splash_step (2);		/* connected to server */
+		blackbug_splash_step (2);		/* connected to server */
 	else if (type == FE_SE_LOGGEDIN)
-		cloudirc_splash_dismiss ();		/* registered -> all green, reveal */
+		blackbug_splash_dismiss ();		/* registered -> all green, reveal */
 
 	while (list)
 	{

@@ -474,9 +474,9 @@ trailing_index(char *word_eol[])
 
 /* CloudIRC: accumulates a user-initiated WHOIS across its numerics so the GTK
  * frontend can show a profile card at 318. A single accumulator is fine: whois
- * replies arrive together per server; cloudirc_wc_serv guards cross-server mixups. */
-static struct whois_card_info cloudirc_wc;
-static server *cloudirc_wc_serv;
+ * replies arrive together per server; blackbug_wc_serv guards cross-server mixups. */
+static struct whois_card_info blackbug_wc;
+static server *blackbug_wc_serv;
 
 static void
 process_numeric (session * sess, int n,
@@ -524,10 +524,10 @@ process_numeric (session * sess, int n,
 
 	case 301:
 		/* CloudIRC: capture the away message for the profile card */
-		if (cloudirc_wc_serv == serv)
-			g_strlcpy (cloudirc_wc.away,
+		if (blackbug_wc_serv == serv)
+			g_strlcpy (blackbug_wc.away,
 					   (word_eol[5][0] == ':') ? word_eol[5] + 1 : word_eol[5],
-					   sizeof cloudirc_wc.away);
+					   sizeof blackbug_wc.away);
 		inbound_away (serv, word[4],
 						  (word_eol[5][0] == ':') ? word_eol[5] + 1 : word_eol[5],
 						  tags_data);
@@ -567,10 +567,10 @@ process_numeric (session * sess, int n,
 		goto def;
 
 	case 312:
-		if (cloudirc_wc_serv == serv)
-			g_strlcpy (cloudirc_wc.server,
+		if (blackbug_wc_serv == serv)
+			g_strlcpy (blackbug_wc.server,
 					   (word_eol[5][0] == ':') ? word_eol[5] + 1 : word_eol[5],
-					   sizeof cloudirc_wc.server);
+					   sizeof blackbug_wc.server);
 		if (!serv->skip_next_whois)
 			EMIT_SIGNAL_TIMESTAMP (XP_TE_WHOIS3, whois_sess, word[4], word_eol[5],
 										  NULL, NULL, 0, tags_data->timestamp);
@@ -586,15 +586,15 @@ process_numeric (session * sess, int n,
 		{
 			/* CloudIRC: begin collecting this whois for the profile card
 			 * (also when the text output is hidden, for a card-only whois) */
-			memset (&cloudirc_wc, 0, sizeof cloudirc_wc);
-			cloudirc_wc.idle = -1;
-			cloudirc_wc_serv = serv;
-			g_strlcpy (cloudirc_wc.nick, word[4], sizeof cloudirc_wc.nick);
-			g_strlcpy (cloudirc_wc.user, word[5], sizeof cloudirc_wc.user);
-			g_strlcpy (cloudirc_wc.host, word[6], sizeof cloudirc_wc.host);
-			g_strlcpy (cloudirc_wc.realname,
+			memset (&blackbug_wc, 0, sizeof blackbug_wc);
+			blackbug_wc.idle = -1;
+			blackbug_wc_serv = serv;
+			g_strlcpy (blackbug_wc.nick, word[4], sizeof blackbug_wc.nick);
+			g_strlcpy (blackbug_wc.user, word[5], sizeof blackbug_wc.user);
+			g_strlcpy (blackbug_wc.host, word[6], sizeof blackbug_wc.host);
+			g_strlcpy (blackbug_wc.realname,
 					   (word_eol[8][0] == ':') ? word_eol[8] + 1 : word_eol[8],
-					   sizeof cloudirc_wc.realname);
+					   sizeof blackbug_wc.realname);
 		}
 		if (!serv->skip_next_whois)
 			EMIT_SIGNAL_TIMESTAMP (XP_TE_WHOIS1, whois_sess, word[4], word[5],
@@ -619,10 +619,10 @@ process_numeric (session * sess, int n,
 			char *tim;
 			char outbuf[64];
 
-			if (cloudirc_wc_serv == serv)
+			if (blackbug_wc_serv == serv)
 			{
-				cloudirc_wc.idle = idle;
-				cloudirc_wc.signon = (long) timestamp;
+				blackbug_wc.idle = idle;
+				blackbug_wc.signon = (long) timestamp;
 			}
 
 			if (!serv->skip_next_whois)
@@ -650,10 +650,10 @@ process_numeric (session * sess, int n,
 			EMIT_SIGNAL_TIMESTAMP (XP_TE_WHOIS6, whois_sess, word[4], NULL,
 										  NULL, NULL, 0, tags_data->timestamp);
 		/* CloudIRC: pop the profile card for this collected whois */
-		if (cloudirc_wc_serv == serv && cloudirc_wc.nick[0]
-			&& !g_ascii_strcasecmp (cloudirc_wc.nick, word[4]))
-			fe_whois_card (serv, &cloudirc_wc);
-		cloudirc_wc_serv = NULL;
+		if (blackbug_wc_serv == serv && blackbug_wc.nick[0]
+			&& !g_ascii_strcasecmp (blackbug_wc.nick, word[4]))
+			fe_whois_card (serv, &blackbug_wc);
+		blackbug_wc_serv = NULL;
 		serv->skip_next_whois = 0;
 		serv->whois_want_card = 0;
 		serv->inside_whois = 0;
@@ -661,10 +661,10 @@ process_numeric (session * sess, int n,
 
 	case 313:
 	case 319:
-		if (n == 319 && cloudirc_wc_serv == serv)
-			g_strlcpy (cloudirc_wc.channels,
+		if (n == 319 && blackbug_wc_serv == serv)
+			g_strlcpy (blackbug_wc.channels,
 					   word_eol[5][0] == ':' ? word_eol[5] + 1 : word_eol[5],
-					   sizeof cloudirc_wc.channels);
+					   sizeof blackbug_wc.channels);
 		if (!serv->skip_next_whois)
 			EMIT_SIGNAL_TIMESTAMP (XP_TE_WHOIS2, whois_sess, word[4],
 										  word_eol[5][0] == ':' ? word_eol[5] + 1 : word_eol[5], NULL, NULL, 0,
@@ -745,8 +745,8 @@ process_numeric (session * sess, int n,
 		break;
 
 	case 330:
-		if (cloudirc_wc_serv == serv)
-			g_strlcpy (cloudirc_wc.account, word[5], sizeof cloudirc_wc.account);
+		if (blackbug_wc_serv == serv)
+			g_strlcpy (blackbug_wc.account, word[5], sizeof blackbug_wc.account);
 		if (!serv->skip_next_whois)
 			EMIT_SIGNAL_TIMESTAMP (XP_TE_WHOIS_AUTH, whois_sess, word[4],
 										  word_eol[6] + 1, word[5], NULL, 0,

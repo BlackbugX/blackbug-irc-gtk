@@ -18,7 +18,7 @@
 #include "palette.h"
 #include "setup.h"
 #include "../common/cfgfiles.h"
-#include "cloudirc-themes.h"
+#include "blackbug-themes.h"
 
 /* 8-bit channel -> GdkColor's 16-bit (0xRR -> 0xRRRR) */
 #define C8(x) ((guint16) (((x) << 8) | (x)))
@@ -32,7 +32,7 @@ typedef struct
 
 /* Values track Neo's named palettes; dark themes use its light-blue/green
  * accents, the light themes its lilac/sakura accents. */
-static const CloudIRCTheme themes[CLOUDIRC_THEME_COUNT] = {
+static const CloudIRCTheme themes[BLACKBUG_THEME_COUNT] = {
 	/* name        bg        fg        marker    newdata   hilight   newmsg    away      mark_fg   mark_bg   spell    */
 	{ "Midnight", 0x14161c, 0xd7dae3, 0x7dd3fc, 0x8b93a7, 0x7dd3fc, 0x9ad8ff, 0x6b7280, 0x14161c, 0x7dd3fc, 0xff6b6b },
 	{ "Nord",     0x2e3440, 0xd8dee9, 0x88c0d0, 0x7b88a1, 0x88c0d0, 0xa3d4e0, 0x6b7891, 0x2e3440, 0x88c0d0, 0xbf616a },
@@ -52,7 +52,7 @@ set_col (int idx, guint32 rgb)
 
 /* the saved theme index, or 0 (Midnight) if none chosen */
 static int
-cloudirc_theme_saved_idx (void)
+blackbug_theme_saved_idx (void)
 {
 	int fh = hexchat_open_file ("cloudirc-theme.conf", O_RDONLY, 0, 0);
 	char buf[16];
@@ -66,16 +66,16 @@ cloudirc_theme_saved_idx (void)
 		return 0;
 	buf[n] = 0;
 	idx = atoi (buf);
-	if (idx < 0 || idx >= CLOUDIRC_THEME_COUNT)
+	if (idx < 0 || idx >= BLACKBUG_THEME_COUNT)
 		return 0;
 	return idx;
 }
 
 void
-cloudirc_theme_current (unsigned int *bg, unsigned int *fg,
+blackbug_theme_current (unsigned int *bg, unsigned int *fg,
 						unsigned int *accent, unsigned int *dim)
 {
-	const CloudIRCTheme *t = &themes[cloudirc_theme_saved_idx ()];
+	const CloudIRCTheme *t = &themes[blackbug_theme_saved_idx ()];
 	if (bg)     *bg = t->bg;
 	if (fg)     *fg = t->fg;
 	if (accent) *accent = t->hilight;
@@ -83,9 +83,9 @@ cloudirc_theme_current (unsigned int *bg, unsigned int *fg,
 }
 
 const char *
-cloudirc_theme_name (int idx)
+blackbug_theme_name (int idx)
 {
-	if (idx < 0 || idx >= CLOUDIRC_THEME_COUNT)
+	if (idx < 0 || idx >= BLACKBUG_THEME_COUNT)
 		return NULL;
 	return themes[idx].name;
 }
@@ -106,11 +106,11 @@ save_choice (int idx)
 }
 
 void
-cloudirc_theme_apply (int idx)
+blackbug_theme_apply (int idx)
 {
 	const CloudIRCTheme *t;
 
-	if (idx < 0 || idx >= CLOUDIRC_THEME_COUNT)
+	if (idx < 0 || idx >= BLACKBUG_THEME_COUNT)
 		return;
 	t = &themes[idx];
 
@@ -125,12 +125,12 @@ cloudirc_theme_apply (int idx)
 	set_col (COL_MARK_BG,  t->mark_bg);
 	set_col (COL_SPELL,    t->spell);
 
-	cloudirc_apply_colors ();
+	blackbug_apply_colors ();
 	save_choice (idx);
 }
 
 void
-cloudirc_theme_load_saved (void)
+blackbug_theme_load_saved (void)
 {
 	int fh = hexchat_open_file ("cloudirc-theme.conf", O_RDONLY, 0, 0);
 	char buf[16];
@@ -145,7 +145,7 @@ cloudirc_theme_load_saved (void)
 		return;
 	buf[n] = 0;
 	idx = atoi (buf);
-	if (idx >= 0 && idx < CLOUDIRC_THEME_COUNT)
+	if (idx >= 0 && idx < BLACKBUG_THEME_COUNT)
 	{
 		/* only load into colors[]; the live push happens once windows exist */
 		const CloudIRCTheme *t = &themes[idx];

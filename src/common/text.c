@@ -35,7 +35,7 @@
 #include "hexchat.h"
 #include "cfgfiles.h"
 #include "chanopt.h"
-#include "cloudirc-crypt.h"
+#include "blackbug-crypt.h"
 #include "plugin.h"
 #include "fe.h"
 #include "server.h"
@@ -207,7 +207,7 @@ scrollback_save (session *sess, char *text, time_t stamp)
 	 * The "T <stamp> " prefix stays plaintext so the format + shrink logic are
 	 * unchanged; only the text becomes an "@E@..." token. */
 	{
-		char *enc = cloudirc_encrypt (text);
+		char *enc = blackbug_encrypt (text);
 		const char *outtext = enc ? enc : text;
 
 		g_output_stream_write (ostream, buf, strlen (buf), NULL, NULL);
@@ -303,7 +303,7 @@ scrollback_load (session *sess)
 				{
 					/* CloudIRC: decrypt an "@E@..." token back to the message;
 					 * NULL means a legacy plaintext line (unchanged path). */
-					char *dec = cloudirc_decrypt (text + 1);
+					char *dec = blackbug_decrypt (text + 1);
 
 					if (dec)
 					{

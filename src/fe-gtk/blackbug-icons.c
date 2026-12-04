@@ -6,7 +6,7 @@
 #include <gtk/gtk.h>
 
 #include "pixmaps.h"
-#include "cloudirc-icons.h"
+#include "blackbug-icons.h"
 
 #define ICON_PX 16
 
@@ -227,7 +227,7 @@ ladybug_icon (int px)
 
 /* a small muted "×" for per-row close buttons on the channel tree */
 GdkPixbuf *
-cloudirc_close_icon (int px)
+blackbug_close_icon (int px)
 {
 	cairo_surface_t *s = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, px, px);
 	cairo_t *cr = cairo_create (s);
@@ -252,7 +252,7 @@ cloudirc_close_icon (int px)
  *   level 2 = a bold red dot (YOUR NICK was mentioned) — deliberately a
  *             different shape so a mention is unmistakable at a glance */
 GdkPixbuf *
-cloudirc_pulse_icon (int px, int level)
+blackbug_pulse_icon (int px, int level)
 {
 	cairo_surface_t *s = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, px, px);
 	cairo_t *cr = cairo_create (s);
@@ -297,7 +297,7 @@ cloudirc_pulse_icon (int px, int level)
 /* ---- menubar line icons ---- */
 
 GdkPixbuf *
-cloudirc_ui_icon (const char *key, int px)
+blackbug_ui_icon (const char *key, int px)
 {
 	cairo_surface_t *s = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, px, px);
 	cairo_t *cr = cairo_create (s);
@@ -563,7 +563,7 @@ replace (GdkPixbuf **slot, GdkPixbuf *new_pix)
 }
 
 void
-cloudirc_icons_apply (void)
+blackbug_icons_apply (void)
 {
 	/* Neo's line-icon accent (soft blue) for structural icons */
 	const double a_r = 0.49, a_g = 0.83, a_b = 0.99;	/* #7dd3fc */

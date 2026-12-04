@@ -55,10 +55,10 @@
 #include "pixmaps.h"
 #include "rawlog.h"
 #include "palette.h"
-#include "cloudirc-themes.h"
-#include "cloudirc-linkpreview.h"
-#include "cloudirc-icons.h"
-#include "cloudirc-avatar.h"
+#include "blackbug-themes.h"
+#include "blackbug-linkpreview.h"
+#include "blackbug-icons.h"
+#include "blackbug-avatar.h"
 #include "plugingui.h"
 #include "search.h"
 #include "textgui.h"
@@ -284,7 +284,7 @@ menu_quick_item (char *cmd, char *label, GtkWidget * menu, int flags,
 			 * the whole menu is one recolourable line-icon set */
 			GdkPixbuf *lpb = NULL;
 			if (label[0] && g_str_has_prefix (icon, "gtk-"))
-				lpb = cloudirc_ui_icon (menu_item_icon_key (label), 16);
+				lpb = blackbug_ui_icon (menu_item_icon_key (label), 16);
 
 			item = gtk_image_menu_item_new_with_mnemonic (label);
 			img = NULL;
@@ -326,7 +326,7 @@ menu_quick_item (char *cmd, char *label, GtkWidget * menu, int flags,
 		{
 			/* CloudIRC: no explicit icon -> attach a Blackbug line icon derived
 			 * from the label, so every popup-menu item has a (recolourable) icon */
-			GdkPixbuf *lpb = label[0] ? cloudirc_ui_icon (menu_item_icon_key (label), 16) : NULL;
+			GdkPixbuf *lpb = label[0] ? blackbug_ui_icon (menu_item_icon_key (label), 16) : NULL;
 
 			if (lpb)
 			{
@@ -366,7 +366,7 @@ menu_quick_item_with_callback (void *callback, char *label, GtkWidget * menu,
 	GtkWidget *item, *img;
 	/* CloudIRC: give these (channel menu, URL menu, usermenu edit) a line icon */
 	GdkPixbuf *lpb = (label && label[0]) ?
-		cloudirc_ui_icon (menu_item_icon_key (label), 16) : NULL;
+		blackbug_ui_icon (menu_item_icon_key (label), 16) : NULL;
 
 	if (lpb)
 	{
@@ -407,7 +407,7 @@ menu_quick_sub (char *name, GtkWidget *menu, GtkWidget **sub_item_ret, int flags
 	{
 		/* CloudIRC: line icon on submenu parents (Operator Actions, Kick/Ban,
 		 * CTCP, the nick submenu...) */
-		GdkPixbuf *lpb = name[0] ? cloudirc_ui_icon (menu_item_icon_key (name), 16) : NULL;
+		GdkPixbuf *lpb = name[0] ? blackbug_ui_icon (menu_item_icon_key (name), 16) : NULL;
 
 		if (lpb)
 		{
@@ -700,7 +700,7 @@ menu_create_nickinfo_menu (struct User *user, GtkWidget *submenu)
 	gtk_container_set_border_width (GTK_CONTAINER (hbox), 4);
 	gtk_container_add (GTK_CONTAINER (item), hbox);
 
-	avatar = cloudirc_avatar_for_nick (user->nick, 72);
+	avatar = blackbug_avatar_for_nick (user->nick, 72);
 	img = gtk_image_new_from_pixbuf (avatar);
 	if (avatar)
 		g_object_unref (avatar);
@@ -846,7 +846,7 @@ menu_nickmenu (session *sess, GdkEventButton *event, char *nick, int num_sel)
 			/* One entry, labelled with the nick and a mini avatar on the left:
 			 * it opens the zoomable Profile Card (avatar + all the info). No
 			 * separate "information" submenu — the card holds the same data. */
-			GdkPixbuf *av = cloudirc_avatar_for_nick (nick, 24);
+			GdkPixbuf *av = blackbug_avatar_for_nick (nick, 24);
 			GtkWidget *it = gtk_image_menu_item_new_with_label (nick);
 
 			if (av)
@@ -1051,7 +1051,7 @@ open_url_cb (GtkWidget *item, char *url)
 static void
 preview_url_cb (GtkWidget *item, char *url)
 {
-	cloudirc_linkpreview_show (url);
+	blackbug_linkpreview_show (url);
 }
 
 void
@@ -1891,11 +1891,11 @@ menu_about (GtkWidget *wid, gpointer sess)
 
 /* CloudIRC: one thin callback per theme preset (the menu table passes no user
  * data, so an index-per-callback is the simplest wiring). */
-static void menu_theme_midnight (GtkWidget *w, gpointer d) { cloudirc_theme_apply (0); }
-static void menu_theme_nord     (GtkWidget *w, gpointer d) { cloudirc_theme_apply (1); }
-static void menu_theme_forest   (GtkWidget *w, gpointer d) { cloudirc_theme_apply (2); }
-static void menu_theme_lilac    (GtkWidget *w, gpointer d) { cloudirc_theme_apply (3); }
-static void menu_theme_sakura   (GtkWidget *w, gpointer d) { cloudirc_theme_apply (4); }
+static void menu_theme_midnight (GtkWidget *w, gpointer d) { blackbug_theme_apply (0); }
+static void menu_theme_nord     (GtkWidget *w, gpointer d) { blackbug_theme_apply (1); }
+static void menu_theme_forest   (GtkWidget *w, gpointer d) { blackbug_theme_apply (2); }
+static void menu_theme_lilac    (GtkWidget *w, gpointer d) { blackbug_theme_apply (3); }
+static void menu_theme_sakura   (GtkWidget *w, gpointer d) { blackbug_theme_apply (4); }
 
 static struct mymenu mymenu[] = {
 	{"\360\237\220\236", 0, 0, M_NEWMENU, MENU_ID_HEXCHAT, 0, 1},	/* 🐞 brand menu */
@@ -2487,7 +2487,7 @@ static GtkWidget *
 menu_lineicon_item (const char *label, const char *eng)
 {
 	GtkWidget *item = gtk_image_menu_item_new_with_mnemonic (label);
-	GdkPixbuf *pb = cloudirc_ui_icon (menu_item_icon_key (eng), 16);
+	GdkPixbuf *pb = blackbug_ui_icon (menu_item_icon_key (eng), 16);
 
 	if (pb)
 	{
@@ -2666,7 +2666,7 @@ menu_create_main (void *accel_group, int bar, int away, int toplevel,
 			else
 			{
 				const char *ikey = bar ? menu_toplevel_icon_key (mymenu[i].text) : NULL;
-				GdkPixbuf *uip = ikey ? cloudirc_ui_icon (ikey, 18) : NULL;
+				GdkPixbuf *uip = ikey ? blackbug_ui_icon (ikey, 18) : NULL;
 				if (uip)
 				{
 					GtkWidget *im = gtk_image_new_from_pixbuf (uip);

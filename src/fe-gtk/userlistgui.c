@@ -39,18 +39,18 @@
 #include "pixmaps.h"
 #include "userlistgui.h"
 #include "fkeys.h"
-#include "cloudirc-avatar.h"
+#include "blackbug-avatar.h"
 
-#define CLOUDIRC_ULIST_AVATAR_PX 22
+#define BLACKBUG_ULIST_AVATAR_PX 22
 
 /* ready-callback (defined after the column enum): refresh any userlist rows
  * whose user matches `uid` once that avatar has downloaded */
-static void cloudirc_ulist_avatar_ready (const char *uid, GdkPixbuf *pix, gpointer user);
-static void cloudirc_ulist_resync (session *sess);
+static void blackbug_ulist_avatar_ready (const char *uid, GdkPixbuf *pix, gpointer user);
+static void blackbug_ulist_resync (session *sess);
 
 /* IRCCloud uid for a userlist row's User, or NULL (not IRCCloud) */
 static char *
-cloudirc_user_uid (struct User *user)
+blackbug_user_uid (struct User *user)
 {
 	const char *at;
 	char *ident, *uid;
@@ -60,10 +60,10 @@ cloudirc_user_uid (struct User *user)
 	at = strchr (user->hostname, '@');
 	ident = at ? g_strndup (user->hostname, at - user->hostname)
 			   : g_strdup (user->hostname);
-	uid = cloudirc_irccloud_uid (ident);
+	uid = blackbug_irccloud_uid (ident);
 	g_free (ident);
 	if (uid)	/* remember nick->uid so message lines can find the avatar */
-		cloudirc_avatar_note_nick (user->nick, uid);
+		blackbug_avatar_note_nick (user->nick, uid);
 	return uid;
 }
 
@@ -72,22 +72,22 @@ cloudirc_user_uid (struct User *user)
  * (which live-refreshes the row when it lands) and return NULL so the status
  * icon is used meanwhile. */
 static GdkPixbuf *
-cloudirc_ulist_avatar (struct User *user)
+blackbug_ulist_avatar (struct User *user)
 {
-	char *uid = cloudirc_user_uid (user);
+	char *uid = blackbug_user_uid (user);
 	GdkPixbuf *full;
 
 	if (uid)
 	{
-		full = cloudirc_avatar_get (uid, cloudirc_ulist_avatar_ready, NULL);
+		full = blackbug_avatar_get (uid, blackbug_ulist_avatar_ready, NULL);
 		g_free (uid);
 		if (full)	/* IRCCloud photo is cached */
-			return cloudirc_avatar_circular (full, CLOUDIRC_ULIST_AVATAR_PX);
+			return blackbug_avatar_circular (full, BLACKBUG_ULIST_AVATAR_PX);
 		/* else: fetching — the letter avatar shows until the photo lands */
 	}
 	/* every row gets an avatar: a generated letter avatar by default */
 	if (user && user->nick)
-		return cloudirc_letter_avatar (user->nick, CLOUDIRC_ULIST_AVATAR_PX);
+		return blackbug_letter_avatar (user->nick, BLACKBUG_ULIST_AVATAR_PX);
 	return NULL;
 }
 
@@ -106,18 +106,18 @@ enum
  * Header rows have COL_USER==NULL and carry their tier in COL_TIER. Grouping is
  * only applied under an "ops" sort (modes 0 and 2); alpha sorts stay flat. */
 
-#define CLOUDIRC_GROUPS_ENABLED \
+#define BLACKBUG_GROUPS_ENABLED \
 	(prefs.hex_gui_ulist_sort == 0 || prefs.hex_gui_ulist_sort == 2)
 
-static const char *cloudirc_tier_label[5] =
+static const char *blackbug_tier_label[5] =
 	{ "OWNERS", "OPERATORS", "HALF-OPS", "VOICED", "USERS" };
 
 /* muted grey for the header labels */
-static GdkColor cloudirc_hdr_color = { 0, 0x8b8b, 0x9393, 0xa7a7 };
+static GdkColor blackbug_hdr_color = { 0, 0x8b8b, 0x9393, 0xa7a7 };
 
 /* which section a user belongs to, from their highest prefix */
 static int
-cloudirc_user_tier (struct User *u)
+blackbug_user_tier (struct User *u)
 {
 	if (!u)
 		return 4;
@@ -381,7 +381,7 @@ fe_userlist_remove (session *sess, struct User *user)
 
 	gtk_list_store_remove (sess->res->user_model, iter);
 
-	cloudirc_ulist_resync (sess);	/* a section may now be empty */
+	blackbug_ulist_resync (sess);	/* a section may now be empty */
 
 	/* is it the front-most tab? */
 /*	if (gtk_tree_view_get_model (GTK_TREE_VIEW (sess->gui->user_tree))
@@ -420,7 +420,7 @@ fe_userlist_rehash (session *sess, struct User *user)
 }
 
 static void
-cloudirc_ulist_avatar_ready (const char *uid, GdkPixbuf *pix, gpointer user)
+blackbug_ulist_avatar_ready (const char *uid, GdkPixbuf *pix, gpointer user)
 {
 	GSList *l;
 	GdkPixbuf *circ;
@@ -428,7 +428,7 @@ cloudirc_ulist_avatar_ready (const char *uid, GdkPixbuf *pix, gpointer user)
 	(void) user;
 	if (!pix || !uid)
 		return;
-	circ = cloudirc_avatar_circular (pix, CLOUDIRC_ULIST_AVATAR_PX);
+	circ = blackbug_avatar_circular (pix, BLACKBUG_ULIST_AVATAR_PX);
 	if (!circ)
 		return;
 
@@ -450,7 +450,7 @@ cloudirc_ulist_avatar_ready (const char *uid, GdkPixbuf *pix, gpointer user)
 			char *ru;
 
 			gtk_tree_model_get (model, &iter, COL_USER, &u, -1);
-			ru = cloudirc_user_uid (u);
+			ru = blackbug_user_uid (u);
 			if (ru && !strcmp (ru, uid))
 				gtk_list_store_set (GTK_LIST_STORE (model), &iter, COL_PIX, circ, -1);
 			g_free (ru);
@@ -464,7 +464,7 @@ cloudirc_ulist_avatar_ready (const char *uid, GdkPixbuf *pix, gpointer user)
  * header, note which tiers have members, then (re)insert exactly one header per
  * populated tier. The sorted store slots each header above its section. */
 static void
-cloudirc_ulist_resync_one (session *sess)
+blackbug_ulist_resync_one (session *sess)
 {
 	GtkListStore *store = sess->res->user_model;
 	GtkTreeModel *model = GTK_TREE_MODEL (store);
@@ -472,7 +472,7 @@ cloudirc_ulist_resync_one (session *sess)
 	int present[5] = { 0, 0, 0, 0, 0 };
 	int i;
 
-	if (!CLOUDIRC_GROUPS_ENABLED)
+	if (!BLACKBUG_GROUPS_ENABLED)
 		return;
 
 	if (gtk_tree_model_get_iter_first (model, &iter))
@@ -487,7 +487,7 @@ cloudirc_ulist_resync_one (session *sess)
 				valid = gtk_list_store_remove (store, &iter);
 				continue;
 			}
-			present[cloudirc_user_tier (u)] = 1;
+			present[blackbug_user_tier (u)] = 1;
 			valid = gtk_tree_model_iter_next (model, &iter);
 		}
 	}
@@ -498,48 +498,48 @@ cloudirc_ulist_resync_one (session *sess)
 			continue;
 		gtk_list_store_insert_with_values (store, &iter, 0,
 			COL_PIX, NULL,
-			COL_NICK, _(cloudirc_tier_label[i]),
+			COL_NICK, _(blackbug_tier_label[i]),
 			COL_HOST, NULL,
 			COL_USER, NULL,
-			COL_GDKCOLOR, &cloudirc_hdr_color,
+			COL_GDKCOLOR, &blackbug_hdr_color,
 			COL_TIER, i,
 			-1);
 	}
 }
 
-static GSList *cloudirc_ulist_resync_pending = NULL;
-static guint   cloudirc_ulist_resync_id = 0;
+static GSList *blackbug_ulist_resync_pending = NULL;
+static guint   blackbug_ulist_resync_id = 0;
 
 static gboolean
-cloudirc_ulist_resync_idle (gpointer unused)
+blackbug_ulist_resync_idle (gpointer unused)
 {
 	GSList *l;
 
 	(void) unused;
-	for (l = cloudirc_ulist_resync_pending; l; l = l->next)
+	for (l = blackbug_ulist_resync_pending; l; l = l->next)
 	{
 		session *sess = l->data;
 		/* the session may have closed between scheduling and now */
 		if (g_slist_find (sess_list, sess) && sess->res && sess->res->user_model)
-			cloudirc_ulist_resync_one (sess);
+			blackbug_ulist_resync_one (sess);
 	}
-	g_slist_free (cloudirc_ulist_resync_pending);
-	cloudirc_ulist_resync_pending = NULL;
-	cloudirc_ulist_resync_id = 0;
+	g_slist_free (blackbug_ulist_resync_pending);
+	blackbug_ulist_resync_pending = NULL;
+	blackbug_ulist_resync_id = 0;
 	return FALSE;
 }
 
 /* schedule a (coalesced) header rebuild for this session */
 static void
-cloudirc_ulist_resync (session *sess)
+blackbug_ulist_resync (session *sess)
 {
-	if (!CLOUDIRC_GROUPS_ENABLED)
+	if (!BLACKBUG_GROUPS_ENABLED)
 		return;
-	if (!g_slist_find (cloudirc_ulist_resync_pending, sess))
-		cloudirc_ulist_resync_pending =
-			g_slist_prepend (cloudirc_ulist_resync_pending, sess);
-	if (!cloudirc_ulist_resync_id)
-		cloudirc_ulist_resync_id = g_idle_add (cloudirc_ulist_resync_idle, NULL);
+	if (!g_slist_find (blackbug_ulist_resync_pending, sess))
+		blackbug_ulist_resync_pending =
+			g_slist_prepend (blackbug_ulist_resync_pending, sess);
+	if (!blackbug_ulist_resync_id)
+		blackbug_ulist_resync_id = g_idle_add (blackbug_ulist_resync_idle, NULL);
 }
 
 void
@@ -555,7 +555,7 @@ fe_userlist_insert (session *sess, struct User *newuser, gboolean sel)
 	/* show the IRCCloud avatar in the icon column when we have one cached */
 	if (prefs.hex_gui_ulist_icons)
 	{
-		avatar = cloudirc_ulist_avatar (newuser);
+		avatar = blackbug_ulist_avatar (newuser);
 		if (avatar)
 			pix = avatar;
 	}
@@ -606,7 +606,7 @@ fe_userlist_insert (session *sess, struct User *newuser, gboolean sel)
 										(GTK_TREE_VIEW (sess->gui->user_tree)), &iter);
 	}
 
-	cloudirc_ulist_resync (sess);
+	blackbug_ulist_resync (sess);
 }
 
 void
@@ -690,8 +690,8 @@ userlist_group_cmp (GtkTreeModel *model, GtkTreeIter *iter_a, GtkTreeIter *iter_
 	gtk_tree_model_get (model, iter_a, COL_USER, &ua, COL_TIER, &tier_a, -1);
 	gtk_tree_model_get (model, iter_b, COL_USER, &ub, COL_TIER, &tier_b, -1);
 
-	ta = ua ? cloudirc_user_tier (ua) : tier_a;
-	tb = ub ? cloudirc_user_tier (ub) : tier_b;
+	ta = ua ? blackbug_user_tier (ua) : tier_a;
+	tb = ub ? blackbug_user_tier (ub) : tier_b;
 	if (ta != tb)
 		return ta - tb;
 
@@ -864,7 +864,7 @@ userlist_click_cb (GtkWidget *widget, GdkEventButton *event, gpointer userdata)
 
 /* section-header rows (COL_USER==NULL) can't be selected */
 static gboolean
-cloudirc_ulist_selectable (GtkTreeSelection *sel, GtkTreeModel *model,
+blackbug_ulist_selectable (GtkTreeSelection *sel, GtkTreeModel *model,
 						   GtkTreePath *path, gboolean cur_sel, gpointer d)
 {
 	GtkTreeIter iter;
@@ -929,7 +929,7 @@ userlist_create (GtkWidget *box)
 										  GTK_SELECTION_MULTIPLE);
 	gtk_tree_selection_set_select_function (gtk_tree_view_get_selection
 										  (GTK_TREE_VIEW (treeview)),
-										  cloudirc_ulist_selectable, NULL, NULL);
+										  blackbug_ulist_selectable, NULL, NULL);
 
 	/* set up drops */
 	gtk_drag_dest_set (treeview, GTK_DEST_DEFAULT_ALL, dnd_dest_targets, 2,

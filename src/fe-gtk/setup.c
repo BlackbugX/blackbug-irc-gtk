@@ -2086,7 +2086,7 @@ setup_apply_to_sess (session_gui *gui)
  * (xtext, input boxes, userlist) — the live-apply path a theme switch needs,
  * without setup_apply_real's dcc/log/timer side effects. */
 void
-cloudirc_apply_colors (void)
+blackbug_apply_colors (void)
 {
 	GSList *list;
 	session *sess;

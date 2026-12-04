@@ -11,7 +11,7 @@
 
 #include "../common/hexchat.h"
 #include "../common/cfgfiles.h"	/* get_xdir() */
-#include "cloudirc-avatar.h"
+#include "blackbug-avatar.h"
 
 /* uid -> GdkPixbuf (owned here) */
 static GHashTable *avatar_cache;
@@ -46,7 +46,7 @@ ensure_tables (void)
 static GHashTable *nick_uids;
 
 void
-cloudirc_avatar_note_nick (const char *nick, const char *uid)
+blackbug_avatar_note_nick (const char *nick, const char *uid)
 {
 	char *key;
 
@@ -59,7 +59,7 @@ cloudirc_avatar_note_nick (const char *nick, const char *uid)
 }
 
 char *
-cloudirc_avatar_nick_uid (const char *nick)
+blackbug_avatar_nick_uid (const char *nick)
 {
 	char *key, *uid = NULL;
 	const char *v;
@@ -139,7 +139,7 @@ hsl_rgb (double h, double s, double l, double *r, double *g, double *b)
 }
 
 GdkPixbuf *
-cloudirc_letter_avatar (const char *nick, int size)
+blackbug_letter_avatar (const char *nick, int size)
 {
 	char *key;
 	GdkPixbuf *cached, *pb;
@@ -207,9 +207,9 @@ cloudirc_letter_avatar (const char *nick, int size)
 }
 
 GdkPixbuf *
-cloudirc_avatar_for_nick (const char *nick, int size)
+blackbug_avatar_for_nick (const char *nick, int size)
 {
-	char *uid = cloudirc_avatar_nick_uid (nick);
+	char *uid = blackbug_avatar_nick_uid (nick);
 	GdkPixbuf *full;
 
 	if (uid)
@@ -218,14 +218,14 @@ cloudirc_avatar_for_nick (const char *nick, int size)
 		full = g_hash_table_lookup (avatar_cache, uid);	/* cached photo? */
 		g_free (uid);
 		if (full)
-			return cloudirc_avatar_circular (full, size);
+			return blackbug_avatar_circular (full, size);
 	}
 	/* no IRCCloud photo: fall back to a generated letter avatar (like Neo) */
-	return cloudirc_letter_avatar (nick, size);
+	return blackbug_letter_avatar (nick, size);
 }
 
 GdkPixbuf *
-cloudirc_avatar_circular (GdkPixbuf *src, int size)
+blackbug_avatar_circular (GdkPixbuf *src, int size)
 {
 	GdkPixbuf *scaled, *out;
 	int w, h, rowstride, nch, x, y;
@@ -271,7 +271,7 @@ cloudirc_avatar_circular (GdkPixbuf *src, int size)
 }
 
 char *
-cloudirc_irccloud_uid (const char *ident)
+blackbug_irccloud_uid (const char *ident)
 {
 	const char *p;
 	const char *d;
@@ -414,7 +414,7 @@ start_fetch (const char *uid)
 }
 
 GdkPixbuf *
-cloudirc_avatar_get (const char *uid, CloudircAvatarCb cb, gpointer user)
+blackbug_avatar_get (const char *uid, CloudircAvatarCb cb, gpointer user)
 {
 	GdkPixbuf *pix;
 	char *path;

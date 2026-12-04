@@ -5,14 +5,14 @@
 #include <string.h>
 #include <glib.h>
 
-#include "cloudirc-crypt.h"
+#include "blackbug-crypt.h"
 
 #ifndef USE_OPENSSL
 
 /* No TLS/OpenSSL in this build: encryption is simply unavailable. */
-gboolean cloudirc_crypt_enabled (void) { return FALSE; }
-char *cloudirc_encrypt (const char *plain) { (void) plain; return NULL; }
-char *cloudirc_decrypt (const char *token) { (void) token; return NULL; }
+gboolean blackbug_crypt_enabled (void) { return FALSE; }
+char *blackbug_encrypt (const char *plain) { (void) plain; return NULL; }
+char *blackbug_decrypt (const char *token) { (void) token; return NULL; }
 
 #else
 
@@ -39,7 +39,7 @@ cc_init (void)
 		return;
 	cc_state = 0;
 
-	pass = g_getenv ("CLOUDIRC_LOG_KEY");
+	pass = g_getenv ("BLACKBUG_LOG_KEY");
 	if (!pass || !pass[0])
 		return;
 
@@ -51,14 +51,14 @@ cc_init (void)
 }
 
 gboolean
-cloudirc_crypt_enabled (void)
+blackbug_crypt_enabled (void)
 {
 	cc_init ();
 	return cc_state == 1;
 }
 
 char *
-cloudirc_encrypt (const char *plain)
+blackbug_encrypt (const char *plain)
 {
 	EVP_CIPHER_CTX *ctx;
 	unsigned char nonce[CC_NONCE], tag[CC_TAG];
@@ -110,7 +110,7 @@ cloudirc_encrypt (const char *plain)
 }
 
 char *
-cloudirc_decrypt (const char *token)
+blackbug_decrypt (const char *token)
 {
 	EVP_CIPHER_CTX *ctx;
 	guchar *blob;

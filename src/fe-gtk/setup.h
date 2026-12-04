@@ -21,6 +21,6 @@
 #define HEXCHAT_SETUP_H
 
 void setup_apply_real (int new_pix, int do_ulist, int do_layout, int do_identd);
-void cloudirc_apply_colors (void); /* CloudIRC: live-apply colors[] everywhere */
+void blackbug_apply_colors (void); /* CloudIRC: live-apply colors[] everywhere */
 
 #endif

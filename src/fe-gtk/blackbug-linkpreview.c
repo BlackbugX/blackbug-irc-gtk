@@ -13,8 +13,8 @@
 #include "../common/fe.h"
 #include "fe-gtk.h"
 #include "maingui.h"
-#include "cloudirc-linkpreview.h"
-#include "cloudirc-icons.h"
+#include "blackbug-linkpreview.h"
+#include "blackbug-icons.h"
 
 /* only one card at a time; a generation counter lets a late fetch for an old
  * url discard itself if the card has since been replaced/closed */
@@ -305,7 +305,7 @@ lp_build_card (LpCtx *c, char *title, char *desc, char *site, gboolean loading)
 	xbtn = gtk_button_new ();
 	gtk_button_set_relief (GTK_BUTTON (xbtn), GTK_RELIEF_NONE);
 	gtk_widget_set_tooltip_text (xbtn, _("Dismiss (Esc)"));
-	xpix = cloudirc_close_icon (14);
+	xpix = blackbug_close_icon (14);
 	if (xpix)
 	{
 		GtkWidget *xi = gtk_image_new_from_pixbuf (xpix);
@@ -370,7 +370,7 @@ lp_html_done (GPid pid, gint status, gpointer data)
 }
 
 void
-cloudirc_linkpreview_show (const char *url)
+blackbug_linkpreview_show (const char *url)
 {
 	LpCtx *c;
 	char *argv[14];

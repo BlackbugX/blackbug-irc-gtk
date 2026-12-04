@@ -22,9 +22,9 @@
 
 #include "fe-gtk.h"
 #include "pixmaps.h"
-#include "cloudirc-splash.h"
-#include "cloudirc-icons.h"
-#include "cloudirc-themes.h"
+#include "blackbug-splash.h"
+#include "blackbug-icons.h"
+#include "blackbug-themes.h"
 #include "../common/cfgfiles.h"
 
 /* ---- splash quote pool (ladybug voice; one line each) -------------------- */
@@ -195,7 +195,7 @@ lock_forget (void)
 }
 
 const char *
-cloudirc_lock_username (void)
+blackbug_lock_username (void)
 {
 	return g_lock_user ? g_lock_user : "";
 }
@@ -241,7 +241,7 @@ card_theme_init (void)
 	unsigned int bg = 0x14161c, fg = 0xeef0f6, acc = 0x7dd3fc, dim = 0x8b93a7;
 	double r, g, b, lum;
 
-	cloudirc_theme_current (&bg, &fg, &acc, &dim);
+	blackbug_theme_current (&bg, &fg, &acc, &dim);
 	r = ((bg >> 16) & 0xff) / 255.0;
 	g = ((bg >> 8) & 0xff) / 255.0;
 	b = (bg & 0xff) / 255.0;
@@ -400,7 +400,7 @@ set_error (GtkWidget *err, const char *msg)
 /* Blocking app-lock gate. On success sets g_lock_user and returns; on Exit or
  * window-close it quits the whole process. */
 void
-cloudirc_lock_gate (void)
+blackbug_lock_gate (void)
 {
 	GtkWidget *dlg, *card, *box, *img, *title, *wm, *quote, *err;
 	GtkWidget *user_e = NULL, *pass_e, *pass2_e = NULL;
@@ -653,7 +653,7 @@ splash_forget_cb (gpointer data, GObject *gone)
 /* Mark a real milestone step green (and everything before it), from the
  * connect events. Safe to call when there's no live splash. */
 void
-cloudirc_splash_step (int step)
+blackbug_splash_step (int step)
 {
 	SplashState *st;
 	int i;
@@ -670,7 +670,7 @@ cloudirc_splash_step (int step)
 /* Called when a server registers: tick every step green, flip to "Ready",
  * then fade — so when the splash clears the main window is live ("boom"). */
 void
-cloudirc_splash_dismiss (void)
+blackbug_splash_dismiss (void)
 {
 	SplashState *st;
 	int i;
@@ -703,7 +703,7 @@ static gboolean
 splash_safety_cb (gpointer win)
 {
 	if (GTK_IS_WIDGET (win) && (GtkWidget *) win == g_live_splash)
-		cloudirc_splash_dismiss ();
+		blackbug_splash_dismiss ();
 	return G_SOURCE_REMOVE;
 }
 
@@ -735,7 +735,7 @@ splash_bg_expose (GtkWidget *w, GdkEventExpose *e, gpointer d)
 }
 
 void
-cloudirc_splash_show (void)
+blackbug_splash_show (void)
 {
 	GtkWidget *win, *bg, *outer, *box, *img, *title, *wm, *quote, *steps;
 	SplashState *st;

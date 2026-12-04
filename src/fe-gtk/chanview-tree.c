@@ -29,7 +29,7 @@ typedef struct
 #include <gdk/gdk.h>
 
 /* shared muted "x" glyph for every tree row's close button */
-static GdkPixbuf *cloudirc_tree_xpix = NULL;
+static GdkPixbuf *blackbug_tree_xpix = NULL;
 
 static void 	/* row-activated, when a row is double clicked */
 cv_tree_activated_cb (GtkTreeView *view, GtkTreePath *path,
@@ -165,7 +165,7 @@ cv_tree_init (chanview *cv)
 	gtk_widget_show (vbox);
 
 	search = gtk_entry_new ();
-	gtk_widget_set_name (search, "cloudirc-tree-search");
+	gtk_widget_set_name (search, "blackbug-tree-search");
 	gtk_entry_set_width_chars (GTK_ENTRY (search), 6);
 	gtk_widget_set_tooltip_text (search, _("Search channels & queries"));
 #if GTK_CHECK_VERSION(2,16,0)
@@ -257,9 +257,9 @@ cv_tree_init (chanview *cv)
 		GtkTreeViewColumn *xcol = gtk_tree_view_column_new ();
 		GtkCellRenderer *xrend = gtk_cell_renderer_pixbuf_new ();
 
-		if (!cloudirc_tree_xpix)
-			cloudirc_tree_xpix = cloudirc_close_icon (16);
-		g_object_set (G_OBJECT (xrend), "pixbuf", cloudirc_tree_xpix,
+		if (!blackbug_tree_xpix)
+			blackbug_tree_xpix = blackbug_close_icon (16);
+		g_object_set (G_OBJECT (xrend), "pixbuf", blackbug_tree_xpix,
 						  "xpad", 3, "ypad", 0, NULL);
 		gtk_tree_view_column_pack_start (xcol, xrend, FALSE);
 		gtk_tree_view_column_set_sizing (xcol, GTK_TREE_VIEW_COLUMN_FIXED);
