@@ -525,8 +525,36 @@ restart:
 		gtk_main_iteration ();
 }
 
+/* ---- the gated loading splash (Neo flow: loading steps -> all green -> boom) */
+
+#define SPLASH_STEPS 4
+
+typedef struct
+{
+	GtkWidget *check[SPLASH_STEPS];	/* the ○/✔ mark for each step */
+	GtkWidget *spin;				/* overall activity spinner */
+	GtkWidget *ready;				/* final "Ready" line */
+	int cosmetic;					/* next cosmetic step to tick */
+	gboolean finishing;
+} SplashState;
+
 /* The live startup splash, so a server-connected event can fade it early. */
 static GtkWidget *g_live_splash = NULL;
+
+static const char *const splash_step_label[SPLASH_STEPS] = {
+	"Unlocking your vault",
+	"Loading preferences & themes",
+	"Warming up the nicklist",
+	"Connecting to IRC",
+};
+
+static void
+splash_set_check (GtkWidget *l, gboolean done)
+{
+	gtk_label_set_markup (GTK_LABEL (l), done
+		? "<span foreground='#86efac' weight='bold'>\342\234\224</span>"	/* green ✔ */
+		: "<span foreground='#4a5061'>\342\227\213</span>");				/* dim ○ */
+}
 
 static gboolean
 splash_destroy_cb (gpointer win)
@@ -544,49 +572,126 @@ splash_forget_cb (gpointer data, GObject *gone)
 		g_live_splash = NULL;
 }
 
-/* Called when a server finishes connecting: let the splash linger a beat (so
- * the handoff reads as "ready"), then fade — Neo waits ~1.2s after networks. */
+/* tick the cosmetic steps green, one every ~450ms (the "ok… ok… ok…" beat) */
+static gboolean
+splash_cosmetic_tick (gpointer win)
+{
+	SplashState *st;
+
+	if (!GTK_IS_WIDGET (win))
+		return G_SOURCE_REMOVE;
+	st = g_object_get_data (G_OBJECT (win), "splash-state");
+	if (!st || st->cosmetic >= SPLASH_STEPS - 1)	/* leave the connect step */
+		return G_SOURCE_REMOVE;
+
+	splash_set_check (st->check[st->cosmetic], TRUE);
+	st->cosmetic++;
+	return G_SOURCE_CONTINUE;
+}
+
+/* Called when a server registers: tick every step green, flip to "Ready",
+ * then fade — so when the splash clears the main window is live ("boom"). */
 void
 cloudirc_splash_dismiss (void)
 {
-	static gboolean scheduled = FALSE;
+	SplashState *st;
+	int i;
 
-	if (!g_live_splash || scheduled)
+	if (!g_live_splash)
 		return;
-	scheduled = TRUE;
-	g_timeout_add_full (G_PRIORITY_DEFAULT, 1000, splash_destroy_cb,
+	st = g_object_get_data (G_OBJECT (g_live_splash), "splash-state");
+	if (!st || st->finishing)
+		return;
+	st->finishing = TRUE;
+
+	for (i = 0; i < SPLASH_STEPS; i++)
+		splash_set_check (st->check[i], TRUE);	/* all green */
+	if (st->spin)
+		gtk_spinner_stop (GTK_SPINNER (st->spin));
+	if (st->ready)
+	{
+		gtk_label_set_markup (GTK_LABEL (st->ready),
+			"<span foreground='#86efac' weight='bold'>\342\234\224 Ready</span>");
+		gtk_widget_show (st->ready);
+	}
+
+	/* linger a beat on the all-green state, then reveal the main window */
+	g_timeout_add_full (G_PRIORITY_DEFAULT, 750, splash_destroy_cb,
 						g_object_ref (g_live_splash), g_object_unref);
+}
+
+/* safety timer: force the all-green finish + reveal even if no connect lands */
+static gboolean
+splash_safety_cb (gpointer win)
+{
+	if (GTK_IS_WIDGET (win) && (GtkWidget *) win == g_live_splash)
+		cloudirc_splash_dismiss ();
+	return G_SOURCE_REMOVE;
+}
+
+/* full-bleed dark gradient for the whole-screen splash */
+static gboolean
+splash_bg_expose (GtkWidget *w, GdkEventExpose *e, gpointer d)
+{
+	cairo_t *cr = gdk_cairo_create (w->window);
+	int W = w->allocation.width, H = w->allocation.height;
+	cairo_pattern_t *g;
+
+	g = cairo_pattern_create_linear (0, 0, 0, H);
+	cairo_pattern_add_color_stop_rgb (g, 0.0, 0.085, 0.065, 0.150);
+	cairo_pattern_add_color_stop_rgb (g, 1.0, 0.043, 0.047, 0.066);
+	cairo_set_source (cr, g);
+	cairo_paint (cr);
+	cairo_pattern_destroy (g);
+
+	g = cairo_pattern_create_radial (W * 0.5, H * 0.40, 0,
+									 W * 0.5, H * 0.40, H * 0.6);
+	cairo_pattern_add_color_stop_rgba (g, 0.0, 0.49, 0.83, 0.99, 0.10);
+	cairo_pattern_add_color_stop_rgba (g, 1.0, 0, 0, 0, 0);
+	cairo_set_source (cr, g);
+	cairo_paint (cr);
+	cairo_pattern_destroy (g);
+
+	cairo_destroy (cr);
+	return FALSE;
 }
 
 void
 cloudirc_splash_show (void)
 {
-	GtkWidget *win, *card, *box, *img, *title, *wm, *quote, *loading;
+	GtkWidget *win, *bg, *outer, *box, *img, *title, *wm, *quote, *steps;
+	SplashState *st;
 	GdkPixbuf *logo;
 	char *markup;
+	int i;
 
+	st = g_new0 (SplashState, 1);
+
+	/* full-screen so it genuinely covers the main window until we're ready */
 	win = gtk_window_new (GTK_WINDOW_POPUP);
 	gtk_window_set_position (GTK_WINDOW (win), GTK_WIN_POS_CENTER_ALWAYS);
 	gtk_window_set_decorated (GTK_WINDOW (win), FALSE);
-	gtk_window_set_resizable (GTK_WINDOW (win), FALSE);
 	gtk_window_set_type_hint (GTK_WINDOW (win), GDK_WINDOW_TYPE_HINT_SPLASHSCREEN);
 	gtk_window_set_keep_above (GTK_WINDOW (win), TRUE);
-	gtk_widget_set_size_request (win, 340, -1);
+	gtk_window_fullscreen (GTK_WINDOW (win));
+	gtk_widget_set_size_request (win, gdk_screen_width (), gdk_screen_height ());
 	if (pix_hexchat)
 		gtk_window_set_icon (GTK_WINDOW (win), pix_hexchat);
-	/* soft rounded corners + gradient, same card look as the lock screen */
-	g_signal_connect (win, "size-allocate", G_CALLBACK (card_shape), NULL);
 
-	card = gtk_event_box_new ();
-	gtk_widget_set_app_paintable (card, TRUE);
-	g_signal_connect (card, "expose-event", G_CALLBACK (card_expose), NULL);
-	gtk_container_add (GTK_CONTAINER (win), card);
+	bg = gtk_event_box_new ();
+	gtk_widget_set_app_paintable (bg, TRUE);
+	g_signal_connect (bg, "expose-event", G_CALLBACK (splash_bg_expose), NULL);
+	gtk_container_add (GTK_CONTAINER (win), bg);
 
-	box = gtk_vbox_new (FALSE, 10);
-	gtk_container_set_border_width (GTK_CONTAINER (box), 30);
-	gtk_container_add (GTK_CONTAINER (card), box);
+	/* centre the content card */
+	outer = gtk_alignment_new (0.5, 0.5, 0, 0);
+	gtk_container_add (GTK_CONTAINER (bg), outer);
 
-	logo = ladybug_icon (84);
+	box = gtk_vbox_new (FALSE, 8);
+	gtk_container_set_border_width (GTK_CONTAINER (box), 24);
+	gtk_container_add (GTK_CONTAINER (outer), box);
+
+	logo = ladybug_icon (96);
 	img = gtk_image_new_from_pixbuf (logo);
 	if (logo)
 		g_object_unref (logo);
@@ -605,30 +710,60 @@ cloudirc_splash_show (void)
 		"<span foreground='#7f8698' style='italic' size='small'>%s</span>", random_quote ());
 	quote = make_label (markup);
 	g_free (markup);
-	gtk_box_pack_start (GTK_BOX (box), quote, FALSE, FALSE, 4);
+	gtk_box_pack_start (GTK_BOX (box), quote, FALSE, FALSE, 6);
 
-	/* spinner + "connecting…" — the splash covers the connect phase and is
-	 * faded by cloudirc_splash_dismiss() once a server registers (RPL_WELCOME),
-	 * with a hard safety cap so it can never trap startup. */
+	/* the loading steps — each ticks green ("ok… ok… ok…" then all green) */
+	steps = gtk_vbox_new (FALSE, 4);
+	gtk_box_pack_start (GTK_BOX (box), steps, FALSE, FALSE, 4);
+	for (i = 0; i < SPLASH_STEPS; i++)
 	{
 		GtkWidget *row = gtk_hbox_new (FALSE, 8);
+		GtkWidget *chk = gtk_label_new (NULL);
+		GtkWidget *lbl;
+
+		splash_set_check (chk, FALSE);
+		gtk_widget_set_size_request (chk, 16, -1);
+		st->check[i] = chk;
+
+		markup = g_markup_printf_escaped (
+			"<span foreground='#aab0c0' size='small'>%s</span>", splash_step_label[i]);
+		lbl = gtk_label_new (NULL);
+		gtk_label_set_markup (GTK_LABEL (lbl), markup);
+		g_free (markup);
+		gtk_misc_set_alignment (GTK_MISC (lbl), 0.0, 0.5);
+
+		gtk_box_pack_start (GTK_BOX (row), chk, FALSE, FALSE, 0);
+		gtk_box_pack_start (GTK_BOX (row), lbl, FALSE, FALSE, 0);
+		gtk_box_pack_start (GTK_BOX (steps), row, FALSE, FALSE, 0);
+	}
+
+	/* overall spinner + final Ready line */
+	{
+		GtkWidget *frow = gtk_hbox_new (FALSE, 8);
 		GtkWidget *align = gtk_alignment_new (0.5, 0.5, 0, 0);
-		GtkWidget *spin = gtk_spinner_new ();
-		gtk_widget_set_size_request (spin, 14, 14);
-		gtk_spinner_start (GTK_SPINNER (spin));
-		gtk_box_pack_start (GTK_BOX (row), spin, FALSE, FALSE, 0);
-		loading = make_label (
-			"<span foreground='#5c6273' size='x-small'>connecting\342\200\246</span>");
-		gtk_box_pack_start (GTK_BOX (row), loading, FALSE, FALSE, 0);
-		gtk_container_add (GTK_CONTAINER (align), row);
-		gtk_box_pack_start (GTK_BOX (box), align, FALSE, FALSE, 0);
+		st->spin = gtk_spinner_new ();
+		gtk_widget_set_size_request (st->spin, 14, 14);
+		gtk_spinner_start (GTK_SPINNER (st->spin));
+		gtk_box_pack_start (GTK_BOX (frow), st->spin, FALSE, FALSE, 0);
+		st->ready = make_label (
+			"<span foreground='#86efac' weight='bold'>\342\234\224 Ready</span>");
+		gtk_box_pack_start (GTK_BOX (frow), st->ready, FALSE, FALSE, 0);
+		gtk_container_add (GTK_CONTAINER (align), frow);
+		gtk_box_pack_start (GTK_BOX (box), align, FALSE, FALSE, 6);
 	}
 
 	g_live_splash = win;
+	g_object_set_data_full (G_OBJECT (win), "splash-state", st, g_free);
 	g_object_weak_ref (G_OBJECT (win), splash_forget_cb, NULL);
 
 	gtk_widget_show_all (win);
-	/* safety: never let the splash outlive a slow/failed connect */
-	g_timeout_add_full (G_PRIORITY_DEFAULT, 9000, splash_destroy_cb,
+	gtk_widget_hide (st->ready);	/* shown only when all green */
+
+	/* cosmetic "ok… ok… ok…" ticks; the final step waits for the real connect */
+	g_timeout_add_full (G_PRIORITY_DEFAULT, 450, splash_cosmetic_tick,
+						g_object_ref (win), g_object_unref);
+
+	/* safety: if no server registers, go all-green and reveal anyway */
+	g_timeout_add_full (G_PRIORITY_DEFAULT, 9000, splash_safety_cb,
 						g_object_ref (win), g_object_unref);
 }
