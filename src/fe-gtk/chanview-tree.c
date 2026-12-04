@@ -182,7 +182,7 @@ cv_tree_init (chanview *cv)
 	win = gtk_scrolled_window_new (0, 0);
 	/*gtk_container_set_border_width (GTK_CONTAINER (win), 1);*/
 	gtk_scrolled_window_set_shadow_type (GTK_SCROLLED_WINDOW (win),
-													 GTK_SHADOW_IN);
+													 GTK_SHADOW_NONE);	/* CloudIRC: flat */
 	gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (win),
 											  GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
 	gtk_box_pack_start (GTK_BOX (vbox), win, TRUE, TRUE, 0);
@@ -196,8 +196,16 @@ cv_tree_init (chanview *cv)
 	gtk_widget_set_can_focus (view, FALSE);
 	gtk_tree_view_set_headers_visible (GTK_TREE_VIEW (view), FALSE);
 
-	/* CloudIRC: always show the subtle network->channel guide lines, like Neo */
+	/* CloudIRC: always show the network->channel guide lines, like Neo, and
+	 * tint the tree foreground light so the lines are visible on dark themes
+	 * (channel names keep their own hash colour via COL_ATTR). */
 	gtk_tree_view_set_enable_tree_lines (GTK_TREE_VIEW (view), TRUE);
+	{
+		GdkColor line_col;
+		gdk_color_parse ("#d8dde6", &line_col);
+		gtk_widget_modify_fg (view, GTK_STATE_NORMAL, &line_col);
+		gtk_widget_modify_text (view, GTK_STATE_NORMAL, &line_col);
+	}
 
 	/* Indented channels with no server looks silly, but we still want expanders */
 	if (!prefs.hex_gui_tab_server)
@@ -236,11 +244,11 @@ cv_tree_init (chanview *cv)
 		GtkTreeViewColumn *pcol = gtk_tree_view_column_new ();
 		GtkCellRenderer *prend = gtk_cell_renderer_pixbuf_new ();
 
-		g_object_set (G_OBJECT (prend), "xpad", 1, "ypad", 0, NULL);
+		g_object_set (G_OBJECT (prend), "xpad", 0, "ypad", 0, NULL);
 		gtk_tree_view_column_pack_start (pcol, prend, FALSE);
 		gtk_tree_view_column_set_attributes (pcol, prend, "pixbuf", COL_PULSE, NULL);
 		gtk_tree_view_column_set_sizing (pcol, GTK_TREE_VIEW_COLUMN_FIXED);
-		gtk_tree_view_column_set_fixed_width (pcol, 18);
+		gtk_tree_view_column_set_fixed_width (pcol, 12);
 		gtk_tree_view_append_column (GTK_TREE_VIEW (view), pcol);
 	}
 

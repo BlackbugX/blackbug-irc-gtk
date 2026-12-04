@@ -2379,7 +2379,7 @@ mg_create_textarea (session *sess, GtkWidget *box)
 	gtk_container_add (GTK_CONTAINER (vbox), inbox);
 
 	frame = gtk_frame_new (NULL);
-	gtk_frame_set_shadow_type (GTK_FRAME (frame), GTK_SHADOW_IN);
+	gtk_frame_set_shadow_type (GTK_FRAME (frame), GTK_SHADOW_NONE);	/* CloudIRC: flat */
 	gtk_container_add (GTK_CONTAINER (inbox), frame);
 
 	gui->xtext = gtk_xtext_new (colors, TRUE);

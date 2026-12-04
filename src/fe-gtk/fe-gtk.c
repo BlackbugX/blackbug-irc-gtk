@@ -325,6 +325,22 @@ fe_init (void)
 	prefs.hex_text_color_nicks = 1;		/* colour message nicks with the SAME
 										 * text_color_of() hash as the nicklist */
 
+	/* Blackbug.IRC: flat, frameless, thin scrollbars (web-like) */
+	gtk_rc_parse_string (
+		"style \"blackbug-flat\" {\n"
+		"  GtkScrollbar::slider-width = 8\n"
+		"  GtkScrollbar::trough-border = 0\n"
+		"  GtkScrollbar::has-backward-stepper = 0\n"
+		"  GtkScrollbar::has-forward-stepper = 0\n"
+		"  GtkScrollbar::min-slider-length = 32\n"
+		"  GtkRange::trough-under-steppers = 1\n"
+		"  GtkScrolledWindow::scrollbar-spacing = 0\n"
+		"  GtkTreeView::vertical-separator = 1\n"
+		"}\n"
+		"class \"GtkScrollbar\" style \"blackbug-flat\"\n"
+		"class \"GtkScrolledWindow\" style \"blackbug-flat\"\n"
+		"class \"GtkRange\" style \"blackbug-flat\"\n");
+
 	palette_load ();
 	cloudirc_theme_load_saved ();	/* CloudIRC: override colors[] with the saved theme */
 	key_init ();

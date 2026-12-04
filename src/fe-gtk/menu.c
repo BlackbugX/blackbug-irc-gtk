@@ -785,6 +785,47 @@ fe_userlist_update (session *sess, struct User *user)
 	menu_create_nickinfo_menu (user, nick_submenu);
 }
 
+/* CloudIRC: open the colourful profile/WHOIS card instantly from the data we
+ * already have in the userlist — no /whois round-trip, no text spam. */
+static void
+menu_open_card_cb (GtkWidget *item, gpointer ud)
+{
+	struct User *user;
+	struct whois_card_info info;
+	char *at;
+
+	if (!current_sess || !str_copy)
+		return;
+	user = userlist_find (current_sess, str_copy);
+	if (!user)
+		user = userlist_find_global (current_sess->server, str_copy);
+	if (!user)
+		return;
+
+	memset (&info, 0, sizeof info);
+	info.idle = -1;
+	g_strlcpy (info.nick, user->nick, sizeof info.nick);
+	if (user->hostname)
+	{
+		at = strchr (user->hostname, '@');
+		if (at)
+		{
+			int n = (int) (at - user->hostname);
+			if (n >= (int) sizeof info.user)
+				n = sizeof info.user - 1;
+			memcpy (info.user, user->hostname, n);
+			info.user[n] = 0;
+			g_strlcpy (info.host, at + 1, sizeof info.host);
+		}
+		else
+			g_strlcpy (info.host, user->hostname, sizeof info.host);
+	}
+	if (user->realname)   g_strlcpy (info.realname, user->realname, sizeof info.realname);
+	if (user->account)    g_strlcpy (info.account, user->account, sizeof info.account);
+	if (user->servername) g_strlcpy (info.server, user->servername, sizeof info.server);
+	fe_whois_card (current_sess->server, &info);
+}
+
 void
 menu_nickmenu (session *sess, GdkEventButton *event, char *nick, int num_sel)
 {
@@ -819,6 +860,8 @@ menu_nickmenu (session *sess, GdkEventButton *event, char *nick, int num_sel)
 			}
 
 			menu_quick_endsub ();
+			/* open the colourful profile card (avatar + info) */
+			menu_quick_item_with_callback (menu_open_card_cb, _("Profile Card"), menu, NULL);
 			menu_quick_item (0, 0, menu, XCMENU_SHADED, 0, 0);
 		}
 	}
@@ -2393,6 +2436,7 @@ menu_item_icon_key (const char *eng)
 	if (strstr (buf, "close"))       return "close";
 	if (strstr (buf, "join"))        return "join";
 	if (strstr (buf, "network"))     return "server";
+	if (strstr (buf, "profile") || strstr (buf, "card")) return "user";
 	if (strstr (buf, "friend") || strstr (buf, "clone") || strstr (buf, "notify")) return "friends";
 	if (strstr (buf, "ignore"))      return "ignore";
 	if (strstr (buf, "preferences")) return "settings";
