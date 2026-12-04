@@ -20,6 +20,40 @@
 
 #define WHOIS_AVATAR_PX 72
 
+#define WHOIS_AVATAR_ZOOM 240
+
+/* click the card avatar -> a larger popup of the same image */
+static void
+whois_avatar_zoom (GtkButton *btn, gpointer data)
+{
+	const char *uid = g_object_get_data (G_OBJECT (btn), "cloudirc_uid");
+	GdkPixbuf *full, *big;
+	GtkWidget *dlg, *content, *img;
+
+	(void) data;
+	if (!uid)
+		return;
+	full = cloudirc_avatar_get (uid, NULL, NULL);
+	if (!full)
+		return;
+
+	big = cloudirc_avatar_circular (full, WHOIS_AVATAR_ZOOM);
+	if (!big)
+		return;
+
+	dlg = gtk_dialog_new_with_buttons (_("Avatar"), GTK_WINDOW (parent_window),
+									   GTK_DIALOG_DESTROY_WITH_PARENT,
+									   GTK_STOCK_CLOSE, GTK_RESPONSE_CLOSE, NULL);
+	gtk_container_set_border_width (GTK_CONTAINER (dlg), 12);
+	content = gtk_dialog_get_content_area (GTK_DIALOG (dlg));
+	img = gtk_image_new_from_pixbuf (big);
+	g_object_unref (big);
+	gtk_container_add (GTK_CONTAINER (content), img);
+	g_signal_connect (G_OBJECT (dlg), "response",
+					  G_CALLBACK (gtk_widget_destroy), NULL);
+	gtk_widget_show_all (dlg);
+}
+
 /* set a square, scaled avatar on the card's image (called sync if cached, or
  * async when the download lands) */
 static void
@@ -100,9 +134,18 @@ fe_whois_card (server *serv, struct whois_card_info *info)
 		if (uid)
 		{
 			GtkWidget *img = gtk_image_new ();
+			GtkWidget *btn = gtk_button_new ();	/* clickable -> zoom */
 			GdkPixbuf *pix;
 
-			gtk_box_pack_start (GTK_BOX (vbox), img, FALSE, FALSE, 0);
+			gtk_button_set_relief (GTK_BUTTON (btn), GTK_RELIEF_NONE);
+			gtk_widget_set_tooltip_text (btn, _("Click to enlarge"));
+			gtk_container_add (GTK_CONTAINER (btn), img);
+			gtk_box_pack_start (GTK_BOX (vbox), btn, FALSE, FALSE, 0);
+			g_object_set_data_full (G_OBJECT (btn), "cloudirc_uid",
+									g_strdup (uid), g_free);
+			g_signal_connect (G_OBJECT (btn), "clicked",
+							  G_CALLBACK (whois_avatar_zoom), NULL);
+
 			pix = cloudirc_avatar_get (uid, whois_avatar_ready, g_object_ref (img));
 			if (pix)
 			{
