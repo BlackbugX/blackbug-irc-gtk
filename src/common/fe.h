@@ -213,4 +213,7 @@ void fe_whois_card (server *serv, struct whois_card_info *info);
  * so the splash covers the connect phase and clears when ready). */
 void fe_splash_dismiss (void);
 
+/* Blackbug: record a highlight/mention for the in-window 🔔 Mentions feed. */
+void fe_mention_add (struct session *sess, const char *from, const char *text);
+
 #endif

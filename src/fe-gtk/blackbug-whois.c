@@ -22,6 +22,25 @@
 
 #define WHOIS_AVATAR_ZOOM 240
 
+/* flatten every button in a dialog's action area (no 3D/emboss) */
+static void
+flatten_dialog_buttons (GtkWidget *dlg)
+{
+	GtkWidget *aa = gtk_dialog_get_action_area (GTK_DIALOG (dlg));
+	GList *kids, *l;
+
+	if (!aa)
+		return;
+	kids = gtk_container_get_children (GTK_CONTAINER (aa));
+	for (l = kids; l; l = l->next)
+		if (GTK_IS_BUTTON (l->data))
+		{
+			gtk_button_set_relief (GTK_BUTTON (l->data), GTK_RELIEF_NONE);
+			gtk_widget_set_can_focus (GTK_WIDGET (l->data), FALSE);
+		}
+	g_list_free (kids);
+}
+
 /* click the card avatar -> a larger popup of the same image (IRCCloud photo if
  * we have one, otherwise an enlarged letter avatar) */
 static void
@@ -52,6 +71,7 @@ whois_avatar_zoom (GtkButton *btn, gpointer data)
 	img = gtk_image_new_from_pixbuf (big);
 	g_object_unref (big);
 	gtk_container_add (GTK_CONTAINER (content), img);
+	flatten_dialog_buttons (dlg);
 	g_signal_connect (G_OBJECT (dlg), "response",
 					  G_CALLBACK (gtk_widget_destroy), NULL);
 	gtk_widget_show_all (dlg);
@@ -229,6 +249,7 @@ fe_whois_card (server *serv, struct whois_card_info *info)
 		}
 	}
 
+	flatten_dialog_buttons (dialog);
 	g_signal_connect (G_OBJECT (dialog), "response",
 					  G_CALLBACK (gtk_widget_destroy), NULL);
 	gtk_widget_show_all (dialog);

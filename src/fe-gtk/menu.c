@@ -59,6 +59,7 @@
 #include "blackbug-linkpreview.h"
 #include "blackbug-icons.h"
 #include "blackbug-avatar.h"
+#include "blackbug-mentions.h"
 #include "plugingui.h"
 #include "search.h"
 #include "textgui.h"
@@ -1378,6 +1379,12 @@ menu_rawlog (GtkWidget * wid, gpointer none)
 }
 
 static void
+menu_mentions (GtkWidget * wid, gpointer none)
+{
+	blackbug_mentions_show ();
+}
+
+static void
 menu_detach (GtkWidget * wid, gpointer none)
 {
 	mg_detach (current_sess, 0);
@@ -1967,6 +1974,7 @@ static struct mymenu mymenu[] = {
 	{N_("User List Popup"), menu_ulpopup, 0, M_MENUITEM, 0, 0, 1},	/* 52 */
 
 	{N_("_Window"), 0, 0, M_NEWMENU, 0, 0, 1},
+	{N_("\360\237\224\224 Mentions"), menu_mentions, 0, M_MENUITEM, 0, 0, 1},	/* 🔔 */
 	{N_("_Ban List"), menu_banlist, 0, M_MENUITEM, 0, 0, 1},
 	{N_("Character Chart"), ascii_open, 0, M_MENUITEM, 0, 0, 1},
 	{N_("Direct Chat"), menu_dcc_chat_win, 0, M_MENUITEM, 0, 0, 1},
@@ -1982,7 +1990,7 @@ static struct mymenu mymenu[] = {
 	{N_("_Copy Selection"), menu_copy_selection, 0, M_MENUITEM, 0, 0, 1, GDK_KEY_C},
 	{N_("C_lear Text"), menu_flushbuffer, GTK_STOCK_CLEAR, M_MENUSTOCK, 0, 0, 1},
 	{N_("Save Text" ELLIPSIS), menu_savebuffer, GTK_STOCK_SAVE, M_MENUSTOCK, 0, 0, 1},
-#define SEARCH_OFFSET (70)
+#define SEARCH_OFFSET (71)	/* +1: the 🔔 Mentions row was added above */
 	{N_("Search"), 0, GTK_STOCK_JUSTIFY_LEFT, M_MENUSUB, 0, 0, 1},
 		{N_("Search Text" ELLIPSIS), menu_search, GTK_STOCK_FIND, M_MENUSTOCK, 0, 0, 1, GDK_KEY_f},
 		{N_("Search Next"   ), menu_search_next, GTK_STOCK_FIND, M_MENUSTOCK, 0, 0, 1, GDK_KEY_g},

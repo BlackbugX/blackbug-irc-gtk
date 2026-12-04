@@ -471,7 +471,11 @@ inbound_chanmsg (server *serv, session *sess, char *chan, char *from,
 	inbound_make_idtext (serv, idtext, sizeof (idtext), id);
 
 	if (is_hilight (from, text, sess, serv))
+	{
 		hilight = TRUE;
+		/* Blackbug: log it for the in-window 🔔 Mentions feed */
+		fe_mention_add (sess, from, text);
+	}
 
 	if (sess->type == SESS_DIALOG)
 		EMIT_SIGNAL_TIMESTAMP (XP_TE_DPRIVMSG, sess, from, text, idtext, NULL, 0,
