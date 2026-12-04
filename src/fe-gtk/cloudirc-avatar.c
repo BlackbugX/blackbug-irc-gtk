@@ -40,6 +40,54 @@ ensure_tables (void)
 											   g_free, NULL);
 }
 
+/* casefolded nick -> uid (last seen); both owned */
+static GHashTable *nick_uids;
+
+void
+cloudirc_avatar_note_nick (const char *nick, const char *uid)
+{
+	char *key;
+
+	if (!nick || !nick[0] || !uid || !uid[0])
+		return;
+	if (!nick_uids)
+		nick_uids = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
+	key = g_ascii_strdown (nick, -1);
+	g_hash_table_replace (nick_uids, key, g_strdup (uid));
+}
+
+char *
+cloudirc_avatar_nick_uid (const char *nick)
+{
+	char *key, *uid = NULL;
+	const char *v;
+
+	if (!nick || !nick[0] || !nick_uids)
+		return NULL;
+	key = g_ascii_strdown (nick, -1);
+	v = g_hash_table_lookup (nick_uids, key);
+	if (v)
+		uid = g_strdup (v);
+	g_free (key);
+	return uid;
+}
+
+GdkPixbuf *
+cloudirc_avatar_for_nick (const char *nick, int size)
+{
+	char *uid = cloudirc_avatar_nick_uid (nick);
+	GdkPixbuf *full;
+
+	if (!uid)
+		return NULL;
+	ensure_tables ();
+	full = g_hash_table_lookup (avatar_cache, uid);	/* cached only, never fetch */
+	g_free (uid);
+	if (!full)
+		return NULL;
+	return cloudirc_avatar_circular (full, size);
+}
+
 GdkPixbuf *
 cloudirc_avatar_circular (GdkPixbuf *src, int size)
 {

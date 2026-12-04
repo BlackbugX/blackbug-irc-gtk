@@ -47,6 +47,7 @@
 #include "fe-gtk.h"
 #include "xtext.h"
 #include "fkeys.h"
+#include "cloudirc-avatar.h"
 
 #define charlen(str) g_utf8_skip[*(guchar *)(str)]
 
@@ -3358,6 +3359,35 @@ gtk_xtext_render_stamp (GtkXText * xtext, textentry * ent,
 
 /* render a single line, which may wrap to more lines */
 
+/* CloudIRC: a cached mini-avatar for this line's author (NULL if none / not
+ * cached). Never triggers a fetch, so it's safe in the render path. */
+static GdkPixbuf *
+cloudirc_line_avatar (GtkXText *xtext, textentry *ent, int size)
+{
+	unsigned char tmp[128];
+	int nl;
+	char *p;
+
+	if (!ent || ent->left_len <= 0)
+		return NULL;
+	nl = ent->left_len;
+	if (nl > (int) sizeof (tmp) - 1)
+		nl = sizeof (tmp) - 1;
+	gtk_xtext_strip_color (ent->str, nl, tmp, &nl, NULL, FALSE);
+	if (nl < 0 || nl >= (int) sizeof (tmp))
+		return NULL;
+	tmp[nl] = 0;
+	p = (char *) tmp;
+	while (*p == ' ')
+		p++;
+	if (*p == '@' || *p == '+' || *p == '%' || *p == '~' || *p == '&')
+		p++;		/* skip a mode prefix */
+	g_strchomp (p);
+	if (!*p)
+		return NULL;
+	return cloudirc_avatar_for_nick (p, size);
+}
+
 static int
 gtk_xtext_render_line (GtkXText * xtext, textentry * ent, int line,
 							  int lines_max, int subline, int win_width)
@@ -3412,6 +3442,23 @@ gtk_xtext_render_line (GtkXText * xtext, textentry * ent, int line,
 			subline--;
 			line--;
 			taken--;
+		}
+
+		/* CloudIRC: draw the author's mini-avatar once, on the line's top
+		 * subline, in the gutter just after the timestamp. */
+		if (entline == 1 && start_subline == 0 && !xtext->dont_render)
+		{
+			int asz = CLAMP (xtext->fontsize - 2, 10, 16);
+			GdkPixbuf *av = cloudirc_line_avatar (xtext, ent, asz);
+			if (av)
+			{
+				int aw = gdk_pixbuf_get_width (av);
+				int ax = xtext->stamp_width + 1;
+				int ay = y - xtext->font->ascent + (xtext->fontsize - aw) / 2;
+				gdk_draw_pixbuf (xtext->draw_buf, NULL, av, 0, 0, ax, ay,
+									  aw, aw, GDK_RGB_DITHER_NONE, 0, 0);
+				g_object_unref (av);
+			}
 		}
 
 		indent = xtext->buffer->indent;

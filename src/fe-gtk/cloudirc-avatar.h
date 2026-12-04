@@ -28,4 +28,16 @@ GdkPixbuf *cloudirc_avatar_get (const char *uid, CloudircAvatarCb cb, gpointer u
  * Returns a new RGBA pixbuf (free with g_object_unref), or NULL. */
 GdkPixbuf *cloudirc_avatar_circular (GdkPixbuf *src, int size);
 
+/* Remember that nick currently maps to this IRCCloud uid (from the userlist,
+ * where we know the hostmask). Lets message lines — which only carry a nick —
+ * find an avatar. */
+void cloudirc_avatar_note_nick (const char *nick, const char *uid);
+
+/* uid last seen for `nick` (newly-allocated, free with g_free), or NULL. */
+char *cloudirc_avatar_nick_uid (const char *nick);
+
+/* A circular avatar for `nick` at `size` IF one is already cached (never
+ * fetches — safe to call from a paint path). Caller unrefs. NULL otherwise. */
+GdkPixbuf *cloudirc_avatar_for_nick (const char *nick, int size);
+
 #endif

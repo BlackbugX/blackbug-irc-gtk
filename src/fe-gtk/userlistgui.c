@@ -62,6 +62,8 @@ cloudirc_user_uid (struct User *user)
 			   : g_strdup (user->hostname);
 	uid = cloudirc_irccloud_uid (ident);
 	g_free (ident);
+	if (uid)	/* remember nick->uid so message lines can find the avatar */
+		cloudirc_avatar_note_nick (user->nick, uid);
 	return uid;
 }
 
