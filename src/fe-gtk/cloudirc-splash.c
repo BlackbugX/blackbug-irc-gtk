@@ -366,16 +366,22 @@ style_entry (GtkWidget *e)
 	gdk_color_parse (CT.entry_txt, &text);
 	gtk_widget_modify_base (e, GTK_STATE_NORMAL, &base);
 	gtk_widget_modify_text (e, GTK_STATE_NORMAL, &text);
+	gtk_entry_set_has_frame (GTK_ENTRY (e), FALSE);	/* flat, no 3D frame */
 	gtk_entry_set_alignment (GTK_ENTRY (e), 0.5);
 }
 
-static void
-style_primary (GtkWidget *b)
+/* a fully flat, borderless text button (no bevel / emboss); `color` tints the
+ * label, `bold` for the primary action. */
+static GtkWidget *
+flat_button (const char *text, const char *color, gboolean bold)
 {
-	GdkColor bg;
-	gdk_color_parse (CT.acc, &bg);			/* theme accent */
-	gtk_widget_modify_bg (b, GTK_STATE_NORMAL, &bg);
-	gtk_widget_modify_bg (b, GTK_STATE_PRELIGHT, &bg);
+	GtkWidget *b = gtk_button_new ();
+	GtkWidget *l = lbl_fmt (color, bold ? "weight='bold'" : "", text);
+
+	gtk_container_add (GTK_CONTAINER (b), l);
+	gtk_button_set_relief (GTK_BUTTON (b), GTK_RELIEF_NONE);	/* flat */
+	gtk_widget_set_can_focus (b, FALSE);
+	return b;
 }
 
 static void resp_go      (GtkWidget *w, gpointer d) { gtk_dialog_response (GTK_DIALOG (d), RESP_GO); }
@@ -499,19 +505,18 @@ restart:
 	btnbox = gtk_hbox_new (TRUE, 8);
 	gtk_box_pack_start (GTK_BOX (box), btnbox, FALSE, FALSE, 6);
 
-	go_btn = gtk_button_new_with_label (setup ? "Create & Enter" : "Unlock");
-	style_primary (go_btn);
+	go_btn = flat_button (setup ? "Create & Enter" : "Unlock", CT.acc, TRUE);
 	g_signal_connect (go_btn, "clicked", G_CALLBACK (resp_go), dlg);
 	gtk_box_pack_start (GTK_BOX (btnbox), go_btn, TRUE, TRUE, 0);
 
 	if (!setup)
 	{
-		logout_btn = gtk_button_new_with_label ("Log Out");
+		logout_btn = flat_button ("Log Out", CT.dim, FALSE);
 		g_signal_connect (logout_btn, "clicked", G_CALLBACK (resp_logout), dlg);
 		gtk_box_pack_start (GTK_BOX (btnbox), logout_btn, TRUE, TRUE, 0);
 	}
 
-	exit_btn = gtk_button_new_with_label ("Exit");
+	exit_btn = flat_button ("Exit", CT.dim, FALSE);
 	g_signal_connect (exit_btn, "clicked", G_CALLBACK (resp_exit_cb), dlg);
 	gtk_box_pack_start (GTK_BOX (btnbox), exit_btn, TRUE, TRUE, 0);
 
