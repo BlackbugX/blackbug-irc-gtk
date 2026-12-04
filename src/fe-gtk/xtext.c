@@ -47,7 +47,6 @@
 #include "fe-gtk.h"
 #include "xtext.h"
 #include "fkeys.h"
-#include "cloudirc-avatar.h"
 
 #define charlen(str) g_utf8_skip[*(guchar *)(str)]
 
@@ -3359,64 +3358,6 @@ gtk_xtext_render_stamp (GtkXText * xtext, textentry * ent,
 
 /* render a single line, which may wrap to more lines */
 
-/* CloudIRC: a cached mini-avatar for this line's author (NULL if none / not
- * cached). Never triggers a fetch, so it's safe in the render path.
- *
- * Fills `nick_out` with the cleaned author nick (brackets / mode prefix /
- * whitespace stripped). Returns the avatar pixbuf (caller unrefs) or NULL. */
-static GdkPixbuf *
-cloudirc_line_avatar (GtkXText *xtext, textentry *ent, int size,
-					  char *nick_out, int nick_out_sz)
-{
-	unsigned char tmp[256];
-	int nl;
-	char *p, *e;
-
-	if (nick_out_sz > 0)
-		nick_out[0] = 0;
-	if (!ent || ent->left_len <= 0)
-		return NULL;
-	nl = ent->left_len;
-	if (nl > (int) sizeof (tmp) - 1)
-		nl = sizeof (tmp) - 1;
-	gtk_xtext_strip_color (ent->str, nl, tmp, &nl, NULL, FALSE);
-	if (nl <= 0 || nl >= (int) sizeof (tmp))
-		return NULL;
-	tmp[nl] = 0;
-
-	/* clean the nick: drop leading spaces, a '<' bracket and a mode prefix,
-	 * and any trailing '>' / spaces */
-	p = (char *) tmp;
-	while (*p == ' ')
-		p++;
-	if (*p == '<')
-		p++;
-	if (*p == '@' || *p == '+' || *p == '%' || *p == '~' || *p == '&' || *p == '!')
-		p++;
-	e = p + strlen (p);
-	while (e > p && (e[-1] == ' ' || e[-1] == '>'))
-		*--e = 0;
-	if (!*p)
-		return NULL;
-
-	/* Only real messages carry a nick in the left column. Server/event lines
-	 * (join/part/quit/topic/mode, and actions) use markers like "*", "***",
-	 * "---" there — reject anything that isn't a plausible nick, i.e. doesn't
-	 * start with a letter or an IRC nick-special, or contains whitespace. */
-	{
-		gunichar c0 = g_utf8_get_char (p);
-		if (c0 < 0x80 &&
-			 !g_ascii_isalpha ((char) c0) &&
-			 !strchr ("[]\\`_^{|}", (char) c0))
-			return NULL;
-		if (strchr (p, ' '))
-			return NULL;
-	}
-
-	g_strlcpy (nick_out, p, nick_out_sz);
-	return cloudirc_avatar_for_nick (p, size);
-}
-
 static int
 gtk_xtext_render_line (GtkXText * xtext, textentry * ent, int line,
 							  int lines_max, int subline, int win_width)
@@ -3471,29 +3412,6 @@ gtk_xtext_render_line (GtkXText * xtext, textentry * ent, int line,
 			subline--;
 			line--;
 			taken--;
-		}
-
-		/* CloudIRC: draw the author's mini-avatar once, on the line's top
-		 * subline, immediately to the left of the (right-aligned) nick. */
-		if (entline == 1 && start_subline == 0 && !xtext->dont_render)
-		{
-			int asz = CLAMP (xtext->fontsize - 2, 10, 16);
-			char nbuf[128];
-			GdkPixbuf *av = cloudirc_line_avatar (xtext, ent, asz, nbuf,
-												  sizeof nbuf);
-			if (av)
-			{
-				int aw = gdk_pixbuf_get_width (av);
-				/* glue the avatar to the nick: ent->indent is the nick's left
-				 * edge, so sit immediately left of it -> <avatar><nick>. */
-				int ax = indent - aw - 2;
-				int ay = y - xtext->font->ascent + (xtext->fontsize - aw) / 2;
-				if (ax < MARGIN)
-					ax = MARGIN;
-				gdk_draw_pixbuf (xtext->draw_buf, NULL, av, 0, 0, ax, ay,
-									  aw, aw, GDK_RGB_DITHER_NONE, 0, 0);
-				g_object_unref (av);
-			}
 		}
 
 		indent = xtext->buffer->indent;
