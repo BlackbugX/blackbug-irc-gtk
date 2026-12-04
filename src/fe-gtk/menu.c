@@ -1491,6 +1491,14 @@ menu_copy_selection (GtkWidget * wid, gpointer none)
 }
 
 static void
+menu_clearlogs (GtkWidget * wid, gpointer none)
+{
+	/* one click: clear the on-screen text + saved scrollback + log file */
+	if (current_sess)
+		handle_command (current_sess, "CLEARLOGS", FALSE);
+}
+
+static void
 menu_flushbuffer (GtkWidget * wid, gpointer none)
 {
 	fe_text_clear (current_sess, 0);
@@ -2031,8 +2039,9 @@ static struct mymenu mymenu[] = {
 	{N_("Move to Marker Line"), menu_movetomarker, 0, M_MENUITEM, 0, 0, 1, GDK_KEY_M},
 	{N_("_Copy Selection"), menu_copy_selection, 0, M_MENUITEM, 0, 0, 1, GDK_KEY_C},
 	{N_("C_lear Text"), menu_flushbuffer, GTK_STOCK_CLEAR, M_MENUSTOCK, 0, 0, 1},
+	{N_("Clear Text + _Logs"), menu_clearlogs, GTK_STOCK_CLEAR, M_MENUSTOCK, 0, 0, 1},
 	{N_("Save Text" ELLIPSIS), menu_savebuffer, GTK_STOCK_SAVE, M_MENUSTOCK, 0, 0, 1},
-#define SEARCH_OFFSET (72)	/* +1 (🔔) +1 (Log Out) above */
+#define SEARCH_OFFSET (73)	/* +1 (🔔) +1 (Log Out) +1 (Clear+Logs) above */
 	{N_("Search"), 0, GTK_STOCK_JUSTIFY_LEFT, M_MENUSUB, 0, 0, 1},
 		{N_("Search Text" ELLIPSIS), menu_search, GTK_STOCK_FIND, M_MENUSTOCK, 0, 0, 1, GDK_KEY_f},
 		{N_("Search Next"   ), menu_search_next, GTK_STOCK_FIND, M_MENUSTOCK, 0, 0, 1, GDK_KEY_g},

@@ -645,6 +645,31 @@ cmd_clear (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 	return TRUE;
 }
 
+/* Blackbug: /CLEARLOGS [ALL] — wipe the on-screen text, the saved scrollback
+ * and the on-disk log for the current channel (or every channel with ALL). */
+static int
+cmd_clearlogs (struct session *sess, char *tbuf, char *word[], char *word_eol[])
+{
+	if (g_ascii_strncasecmp (word[2], "all", 3) == 0)
+	{
+		GSList *list;
+		for (list = sess_list; list; list = list->next)
+		{
+			session *s = list->data;
+			fe_text_clear (s, 0);
+			scrollback_clear (s);
+			log_clear (s);
+		}
+	}
+	else
+	{
+		fe_text_clear (sess, 0);
+		scrollback_clear (sess);
+		log_clear (sess);
+	}
+	return TRUE;
+}
+
 static int
 cmd_close (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 {
@@ -3973,6 +3998,7 @@ const struct commands xc_cmds[] = {
 	{"CHANOPT", cmd_chanopt, 0, 0, 1, N_("CHANOPT [-quiet] <variable> [<value>]")},
 	{"CHARSET", cmd_charset, 0, 0, 1, N_("CHARSET [<encoding>], get or set the encoding used for the current connection")},
 	{"CLEAR", cmd_clear, 0, 0, 1, N_("CLEAR [ALL|HISTORY|[-]<amount>], Clears the current text window or command history")},
+	{"CLEARLOGS", cmd_clearlogs, 0, 0, 1, N_("CLEARLOGS [ALL], Clears this channel's text, saved scrollback and log file (ALL = every channel)")},
 	{"CLOSE", cmd_close, 0, 0, 1, N_("CLOSE [-m], Closes the current tab, closing the window if this is the only open tab, or with the \"-m\" flag, closes all queries.")},
 
 	{"COUNTRY", cmd_country, 0, 0, 1,

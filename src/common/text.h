@@ -38,6 +38,8 @@ struct text_event
 };
 
 void scrollback_close (session *sess);
+void scrollback_clear (session *sess);	/* Blackbug: wipe saved scrollback */
+void log_clear (session *sess);			/* Blackbug: truncate the log file */
 void scrollback_load (session *sess);
 
 int text_word_check (char *word, int len);

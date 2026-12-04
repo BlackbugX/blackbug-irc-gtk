@@ -108,6 +108,39 @@ scrollback_close (session *sess)
 	g_clear_object (&sess->scrollfile);
 }
 
+/* Blackbug: wipe the saved scrollback file for this session (one-click clear) */
+void
+scrollback_clear (session *sess)
+{
+	char *buf;
+
+	if (!sess->scrollfile)
+	{
+		if ((buf = scrollback_get_filename (sess)) == NULL)
+			return;
+		sess->scrollfile = g_file_new_for_path (buf);
+		g_free (buf);
+	}
+	g_file_replace_contents (sess->scrollfile, "", 0, NULL, FALSE,
+							 G_FILE_CREATE_PRIVATE, NULL, NULL, NULL);
+	sess->scrollwritten = 0;
+}
+
+/* Blackbug: truncate this session's on-disk log file */
+void
+log_clear (session *sess)
+{
+	if (sess->logfd == -1)
+		return;
+#ifdef WIN32
+	_chsize (sess->logfd, 0);
+#else
+	lseek (sess->logfd, 0, SEEK_SET);
+	if (ftruncate (sess->logfd, 0) != 0)
+		/* nothing we can do; leave the log as-is */ ;
+#endif
+}
+
 /* shrink the file to roughly prefs.hex_text_max_lines */
 
 static void
