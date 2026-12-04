@@ -279,12 +279,20 @@ menu_quick_item (char *cmd, char *label, GtkWidget * menu, int flags,
 	{
 		if (icon)
 		{
-			/*if (flags & XCMENU_MARKUP)
-				item = gtk_image_menu_item_new_with_markup (label);
-			else*/
-				item = gtk_image_menu_item_new_with_mnemonic (label);
+			/* CloudIRC: GTK stock icons -> our matching Blackbug line icon, so
+			 * the whole menu is one recolourable line-icon set */
+			GdkPixbuf *lpb = NULL;
+			if (label[0] && g_str_has_prefix (icon, "gtk-"))
+				lpb = cloudirc_ui_icon (menu_item_icon_key (label), 16);
+
+			item = gtk_image_menu_item_new_with_mnemonic (label);
 			img = NULL;
-			if (access (icon, R_OK) == 0)	/* try fullpath */
+			if (lpb)
+			{
+				img = gtk_image_new_from_pixbuf (lpb);
+				g_object_unref (lpb);
+			}
+			else if (access (icon, R_OK) == 0)	/* try fullpath */
 				img = gtk_image_new_from_file (icon);
 			else
 			{
@@ -298,7 +306,12 @@ menu_quick_item (char *cmd, char *label, GtkWidget * menu, int flags,
 			}
 
 			if (img)
+			{
 				gtk_image_menu_item_set_image ((GtkImageMenuItem *)item, img);
+#if GTK_CHECK_VERSION(2,16,0)
+				gtk_image_menu_item_set_always_show_image ((GtkImageMenuItem *) item, TRUE);
+#endif
+			}
 		}
 		else if (flags & XCMENU_MARKUP)
 		{
@@ -2347,6 +2360,8 @@ menu_item_icon_key (const char *eng)
 	if (strstr (buf, "close"))       return "close";
 	if (strstr (buf, "join"))        return "join";
 	if (strstr (buf, "network"))     return "server";
+	if (strstr (buf, "friend") || strstr (buf, "clone") || strstr (buf, "notify")) return "friends";
+	if (strstr (buf, "ignore"))      return "ignore";
 	if (strstr (buf, "preferences")) return "settings";
 	if (strstr (buf, "character chart")) return "chart";
 	if (strstr (buf, "network meters"))  return "chart";
