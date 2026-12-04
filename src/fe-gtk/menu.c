@@ -61,6 +61,7 @@
 #include "blackbug-avatar.h"
 #include "blackbug-mentions.h"
 #include "blackbug-splash.h"
+#include "blackbug-prefs.h"
 #include "plugingui.h"
 #include "search.h"
 #include "textgui.h"
@@ -1270,6 +1271,12 @@ menu_settings (GtkWidget * wid, gpointer none)
 }
 
 static void
+menu_bbsettings (GtkWidget * wid, gpointer none)
+{
+	blackbug_prefs_show ();
+}
+
+static void
 menu_usermenu (void)
 {
 	char buf[128];
@@ -2032,6 +2039,7 @@ static struct mymenu mymenu[] = {
 	{N_("_Usermenu"), 0, 0, M_NEWMENU, MENU_ID_USERMENU, 0, 1},	/* 40 */
 
 	{N_("S_ettings"), 0, 0, M_NEWMENU, 0, 0, 1},
+	{N_("\360\237\220\236 Blackbug Settings"), menu_bbsettings, 0, M_MENUITEM, 0, 0, 1},
 	{N_("_Preferences"), menu_settings, GTK_STOCK_PREFERENCES, M_MENUSTOCK, 0, 0, 1},
 	{0, 0, 0, M_SEP, 0, 0, 0},
 	{N_("Auto Replace"), menu_rpopup, 0, M_MENUITEM, 0, 0, 1},
@@ -2062,7 +2070,7 @@ static struct mymenu mymenu[] = {
 	{N_("C_lear Text"), menu_flushbuffer, GTK_STOCK_CLEAR, M_MENUSTOCK, 0, 0, 1},
 	{N_("Clear Text + _Logs"), menu_clearlogs, GTK_STOCK_CLEAR, M_MENUSTOCK, 0, 0, 1},
 	{N_("Save Text" ELLIPSIS), menu_savebuffer, GTK_STOCK_SAVE, M_MENUSTOCK, 0, 0, 1},
-#define SEARCH_OFFSET (73)	/* +1 (🔔) +1 (Log Out) +1 (Clear+Logs) above */
+#define SEARCH_OFFSET (74)	/* +🔔 +LogOut +Clear+Logs +BBSettings */
 	{N_("Search"), 0, GTK_STOCK_JUSTIFY_LEFT, M_MENUSUB, 0, 0, 1},
 		{N_("Search Text" ELLIPSIS), menu_search, GTK_STOCK_FIND, M_MENUSTOCK, 0, 0, 1, GDK_KEY_f},
 		{N_("Search Next"   ), menu_search_next, GTK_STOCK_FIND, M_MENUSTOCK, 0, 0, 1, GDK_KEY_g},

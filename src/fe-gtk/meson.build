@@ -6,6 +6,7 @@ hexchat_gtk_sources = [
   'blackbug-icons.c',
   'blackbug-linkpreview.c',
   'blackbug-mentions.c',
+  'blackbug-prefs.c',
   'blackbug-splash.c',
   'blackbug-themes.c',
   'blackbug-whois.c',
