@@ -250,12 +250,12 @@ cv_tree_init (chanview *cv)
 		GtkCellRenderer *xrend = gtk_cell_renderer_pixbuf_new ();
 
 		if (!cloudirc_tree_xpix)
-			cloudirc_tree_xpix = cloudirc_close_icon (14);
+			cloudirc_tree_xpix = cloudirc_close_icon (16);
 		g_object_set (G_OBJECT (xrend), "pixbuf", cloudirc_tree_xpix,
 						  "xpad", 3, "ypad", 0, NULL);
 		gtk_tree_view_column_pack_start (xcol, xrend, FALSE);
 		gtk_tree_view_column_set_sizing (xcol, GTK_TREE_VIEW_COLUMN_FIXED);
-		gtk_tree_view_column_set_fixed_width (xcol, 20);
+		gtk_tree_view_column_set_fixed_width (xcol, 24);
 		gtk_tree_view_append_column (GTK_TREE_VIEW (view), xcol);
 		((treeview *)cv)->xcol = xcol;
 	}

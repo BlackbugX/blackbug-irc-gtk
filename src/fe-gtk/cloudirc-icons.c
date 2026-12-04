@@ -234,9 +234,9 @@ cloudirc_close_icon (int px)
 	double lo = px * 0.30, hi = px * 0.70;
 	GdkPixbuf *pb;
 
-	cairo_set_line_width (cr, px * 0.11);
+	cairo_set_line_width (cr, px * 0.13);
 	cairo_set_line_cap (cr, CAIRO_LINE_CAP_ROUND);
-	cairo_set_source_rgba (cr, 0.55, 0.58, 0.66, 0.85);	/* muted grey */
+	cairo_set_source_rgba (cr, 0.80, 0.52, 0.56, 0.95);	/* soft red-grey, clearly a close */
 	cairo_move_to (cr, lo, lo); cairo_line_to (cr, hi, hi);
 	cairo_move_to (cr, hi, lo); cairo_line_to (cr, lo, hi);
 	cairo_stroke (cr);
@@ -247,30 +247,45 @@ cloudirc_close_icon (int px)
 	return pb;
 }
 
-/* a 3-bar "heartbeat" sparkline for per-channel activity */
+/* per-channel activity glyph:
+ *   level 1 = soft-blue "heartbeat" bars (new text)
+ *   level 2 = a bold red dot (YOUR NICK was mentioned) — deliberately a
+ *             different shape so a mention is unmistakable at a glance */
 GdkPixbuf *
 cloudirc_pulse_icon (int px, int level)
 {
 	cairo_surface_t *s = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, px, px);
 	cairo_t *cr = cairo_create (s);
 	GdkPixbuf *pb;
-	double r = 0.5, g = 0.55, b = 0.62;			/* idle grey */
+	double c = px / 2.0;
 	static const double h[3] = { 0.34, 0.62, 0.46 };	/* bar heights */
 	int i;
 
-	if (level == 1) { r = 0.49; g = 0.83; b = 0.99; }	/* activity: soft blue */
-	else if (level >= 2) { r = 0.95; g = 0.26; b = 0.33; }	/* mention: red */
-
-	cairo_set_source_rgb (cr, r, g, b);
-	cairo_set_line_width (cr, px * 0.12);
-	cairo_set_line_cap (cr, CAIRO_LINE_CAP_ROUND);
-	for (i = 0; i < 3; i++)
+	if (level >= 2)
 	{
-		double x = (0.28 + i * 0.22) * px;
-		double bh = h[i] * px;
-		cairo_move_to (cr, x, (px + bh) / 2.0);
-		cairo_line_to (cr, x, (px - bh) / 2.0);
-		cairo_stroke (cr);
+		/* mention: a filled red dot with a soft halo */
+		cairo_arc (cr, c, c, px * 0.42, 0, 2 * G_PI);
+		cairo_set_source_rgba (cr, 0.95, 0.26, 0.33, 0.22);
+		cairo_fill (cr);
+		cairo_arc (cr, c, c, px * 0.26, 0, 2 * G_PI);
+		cairo_set_source_rgb (cr, 0.95, 0.20, 0.28);
+		cairo_fill (cr);
+	}
+	else
+	{
+		double r = 0.5, g = 0.55, b = 0.62;	/* idle grey */
+		if (level == 1) { r = 0.49; g = 0.83; b = 0.99; }	/* activity: blue */
+		cairo_set_source_rgb (cr, r, g, b);
+		cairo_set_line_width (cr, px * 0.12);
+		cairo_set_line_cap (cr, CAIRO_LINE_CAP_ROUND);
+		for (i = 0; i < 3; i++)
+		{
+			double x = (0.28 + i * 0.22) * px;
+			double bh = h[i] * px;
+			cairo_move_to (cr, x, (px + bh) / 2.0);
+			cairo_line_to (cr, x, (px - bh) / 2.0);
+			cairo_stroke (cr);
+		}
 	}
 	cairo_destroy (cr);
 

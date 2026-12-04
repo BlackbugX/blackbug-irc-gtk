@@ -7,12 +7,14 @@
 #include <glib.h>
 #include <glib/gstdio.h>
 #include <gtk/gtk.h>
+#include <gdk/gdkkeysyms.h>
 
 #include "../common/hexchat.h"
 #include "../common/fe.h"
 #include "fe-gtk.h"
 #include "maingui.h"
 #include "cloudirc-linkpreview.h"
+#include "cloudirc-icons.h"
 
 /* only one card at a time; a generation counter lets a late fetch for an old
  * url discard itself if the card has since been replaced/closed */
@@ -145,6 +147,18 @@ lp_card_click (GtkWidget *w, GdkEventButton *ev, gpointer url)
 	return FALSE;
 }
 
+/* Esc dismisses the card */
+static gboolean
+lp_card_key (GtkWidget *w, GdkEventKey *ev, gpointer d)
+{
+	if (ev->keyval == GDK_KEY_Escape)
+	{
+		lp_card_dismiss (NULL, NULL);
+		return TRUE;
+	}
+	return FALSE;
+}
+
 /* 2nd stage: the og:image download finished */
 static void
 lp_img_done (GPid pid, gint status, gpointer data)
@@ -199,11 +213,13 @@ lp_fetch_image (LpCtx *c, const char *img_url)
 	g_child_watch_add (pid, lp_img_done, c);
 }
 
-/* build the card from parsed metadata */
+/* build the card. loading=TRUE shows an immediate "fetching…" placeholder
+ * (title/desc/site are ignored then). */
 static void
-lp_build_card (LpCtx *c, char *title, char *desc, char *site)
+lp_build_card (LpCtx *c, char *title, char *desc, char *site, gboolean loading)
 {
-	GtkWidget *frame, *hbox, *vbox, *lbl, *xbtn, *xb_hbox, *evt;
+	GtkWidget *frame, *hbox, *vbox, *lbl, *xbtn, *xb_hbox;
+	GdkPixbuf *xpix;
 	char *markup;
 
 	if (lp_card)
@@ -221,9 +237,15 @@ lp_build_card (LpCtx *c, char *title, char *desc, char *site)
 		gtk_window_set_transient_for (GTK_WINDOW (lp_card), GTK_WINDOW (parent_window));
 	gtk_window_set_position (GTK_WINDOW (lp_card), GTK_WIN_POS_CENTER_ON_PARENT);
 	gtk_container_set_border_width (GTK_CONTAINER (lp_card), 1);
+	/* Esc closes */
+	g_signal_connect (G_OBJECT (lp_card), "key-press-event",
+							G_CALLBACK (lp_card_key), NULL);
 
+	/* the whole card is clickable -> open the link */
 	frame = gtk_event_box_new ();
 	gtk_container_add (GTK_CONTAINER (lp_card), frame);
+	g_signal_connect (G_OBJECT (frame), "button-press-event",
+							G_CALLBACK (lp_card_click), c->url);
 
 	hbox = gtk_hbox_new (FALSE, 8);
 	gtk_container_set_border_width (GTK_CONTAINER (hbox), 8);
@@ -236,27 +258,24 @@ lp_build_card (LpCtx *c, char *title, char *desc, char *site)
 	vbox = gtk_vbox_new (FALSE, 2);
 	gtk_box_pack_start (GTK_BOX (hbox), vbox, TRUE, TRUE, 0);
 
-	/* clickable title (opens the url) */
-	evt = gtk_event_box_new ();
-	gtk_event_box_set_visible_window (GTK_EVENT_BOX (evt), FALSE);
+	/* title (bold) */
 	lbl = gtk_label_new (NULL);
 	markup = g_markup_printf_escaped (
 		"<span size='large' weight='bold'>%s</span>",
-		title && title[0] ? title : c->url);
+		loading ? _("Link preview") : (title && title[0] ? title : c->url));
 	gtk_label_set_markup (GTK_LABEL (lbl), markup);
 	g_free (markup);
 	gtk_misc_set_alignment (GTK_MISC (lbl), 0.0, 0.0);
 	gtk_label_set_line_wrap (GTK_LABEL (lbl), TRUE);
 	gtk_label_set_max_width_chars (GTK_LABEL (lbl), 46);
-	gtk_container_add (GTK_CONTAINER (evt), lbl);
-	gtk_box_pack_start (GTK_BOX (vbox), evt, FALSE, FALSE, 0);
-	g_signal_connect (G_OBJECT (evt), "button-press-event",
-							G_CALLBACK (lp_card_click), c->url);
+	gtk_box_pack_start (GTK_BOX (vbox), lbl, FALSE, FALSE, 0);
 
-	if (desc && desc[0])
+	if (loading || (desc && desc[0]))
 	{
 		GtkWidget *d = gtk_label_new (NULL);
-		char *m = g_markup_printf_escaped ("<span size='small'>%s</span>", desc);
+		char *m = g_markup_printf_escaped ("<span size='small'%s>%s</span>",
+			loading ? " foreground='#8b93a7'" : "",
+			loading ? _("Fetching preview…") : desc);
 		gtk_label_set_markup (GTK_LABEL (d), m);
 		g_free (m);
 		gtk_misc_set_alignment (GTK_MISC (d), 0.0, 0.0);
@@ -267,25 +286,32 @@ lp_build_card (LpCtx *c, char *title, char *desc, char *site)
 
 	{
 		GtkWidget *u = gtk_label_new (NULL);
-		char *m = g_markup_printf_escaped (
-			"<span size='small' foreground='#8b93a7'>%s%s</span>",
-			site && site[0] ? site : "", site && site[0] ? "  ·  " : "");
 		char *full = g_markup_printf_escaped (
+			"<span size='small' foreground='#8b93a7'>%s%s</span>",
+			(!loading && site && site[0]) ? site : "",
+			(!loading && site && site[0]) ? "  ·  " : "");
+		char *withurl = g_markup_printf_escaped (
 			"<span size='small' foreground='#8b93a7'>%s</span>", c->url);
-		/* keep it simple: just the url, muted */
-		gtk_label_set_markup (GTK_LABEL (u), full);
-		g_free (m); g_free (full);
+		gtk_label_set_markup (GTK_LABEL (u), withurl);
+		g_free (full); g_free (withurl);
 		gtk_misc_set_alignment (GTK_MISC (u), 0.0, 0.0);
 		gtk_label_set_ellipsize (GTK_LABEL (u), PANGO_ELLIPSIZE_END);
 		gtk_label_set_max_width_chars (GTK_LABEL (u), 50);
 		gtk_box_pack_start (GTK_BOX (vbox), u, FALSE, FALSE, 0);
 	}
 
-	/* close "x" top-right */
+	/* close "x" top-right — a line icon, matching the rest of the UI */
 	xb_hbox = gtk_vbox_new (FALSE, 0);
-	xbtn = gtk_button_new_with_label ("\303\227");	/* × */
+	xbtn = gtk_button_new ();
 	gtk_button_set_relief (GTK_BUTTON (xbtn), GTK_RELIEF_NONE);
-	gtk_widget_set_tooltip_text (xbtn, _("Dismiss"));
+	gtk_widget_set_tooltip_text (xbtn, _("Dismiss (Esc)"));
+	xpix = cloudirc_close_icon (14);
+	if (xpix)
+	{
+		GtkWidget *xi = gtk_image_new_from_pixbuf (xpix);
+		g_object_unref (xpix);
+		gtk_container_add (GTK_CONTAINER (xbtn), xi);
+	}
 	g_signal_connect (G_OBJECT (xbtn), "clicked",
 							G_CALLBACK (lp_card_dismiss), NULL);
 	gtk_box_pack_start (GTK_BOX (xb_hbox), xbtn, FALSE, FALSE, 0);
@@ -326,7 +352,7 @@ lp_html_done (GPid pid, gint status, gpointer data)
 		img  = lp_meta (html, "og:image");
 	}
 
-	lp_build_card (c, title, desc, site);
+	lp_build_card (c, title, desc, site, FALSE);
 
 	g_free (title);
 	g_free (desc);
@@ -387,5 +413,9 @@ cloudirc_linkpreview_show (const char *url)
 		lp_ctx_free (c);
 		return;
 	}
+
+	/* instant feedback: show a loading card now, filled in when the fetch lands */
+	lp_build_card (c, NULL, NULL, NULL, TRUE);
+
 	g_child_watch_add (pid, lp_html_done, c);
 }
