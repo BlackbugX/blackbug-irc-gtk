@@ -511,7 +511,7 @@ restart:
 
 	if (!setup)
 	{
-		logout_btn = flat_button ("Log Out", CT.dim, FALSE);
+		logout_btn = flat_button ("Forgot password?", CT.dim, FALSE);
 		g_signal_connect (logout_btn, "clicked", G_CALLBACK (resp_logout), dlg);
 		gtk_box_pack_start (GTK_BOX (btnbox), logout_btn, TRUE, TRUE, 0);
 	}
@@ -536,10 +536,25 @@ restart:
 
 		if (!setup && r == RESP_LOGOUT)
 		{
-			lock_forget ();
-			g_free (saved_user);
-			gtk_widget_destroy (dlg);
-			goto restart;	/* no credentials now → setup wizard */
+			/* "Forgot password?" — confirm, then wipe the saved credentials
+			 * and drop back to the setup wizard to create a new profile. */
+			GtkWidget *ask = gtk_message_dialog_new (GTK_WINDOW (dlg),
+				GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+				GTK_MESSAGE_WARNING, GTK_BUTTONS_OK_CANCEL,
+				"Reset your Blackbug.IRC password?\n\n"
+				"This removes the saved username and password so you can set a "
+				"new one. You'll set up a fresh profile to get back in.");
+			gtk_window_set_title (GTK_WINDOW (ask), "Forgot password?");
+			if (gtk_dialog_run (GTK_DIALOG (ask)) == GTK_RESPONSE_OK)
+			{
+				gtk_widget_destroy (ask);
+				lock_forget ();
+				g_free (saved_user);
+				gtk_widget_destroy (dlg);
+				goto restart;	/* no credentials now → setup wizard */
+			}
+			gtk_widget_destroy (ask);
+			continue;	/* cancelled — stay on the unlock screen */
 		}
 
 		if (r != RESP_GO)
