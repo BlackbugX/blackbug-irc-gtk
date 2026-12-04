@@ -87,10 +87,13 @@ struct _chan
 	GdkPixbuf *icon;
 	short allow_closure;	/* allow it to be closed when it still has children? */
 	short tag;
+	guint8 blinking;		/* CloudIRC: name is blinking (pending mention) */
+	PangoAttrList *blink_saved;	/* the resting colour to blink back to */
 };
 
 static chan *cv_find_chan_by_number (chanview *cv, int num);
 static int cv_find_number_of_chan (chanview *cv, chan *find_ch);
+static void blink_stop (chan *ch);	/* CloudIRC: stop name-blink before free */
 
 
 /* ======= TABS ======= */
@@ -232,6 +235,8 @@ chanview_free_ch (chanview *cv, GtkTreeIter *iter)
 	chan *ch;
 
 	gtk_tree_model_get (GTK_TREE_MODEL (cv->store), iter, COL_CHAN, &ch, -1);
+	if (ch)
+		blink_stop (ch);
 	g_free (ch);
 }
 
@@ -475,11 +480,105 @@ chan_move_family (chan *ch, int delta)
 	ch->cv->func_move_family (ch, delta);
 }
 
-void
-chan_set_color (chan *ch, PangoAttrList *list)
+/* ---- CloudIRC: blink a channel name while a mention is unread ---- */
+
+static GSList *blink_list = NULL;	/* chans currently blinking */
+static guint blink_timer = 0;
+static gboolean blink_phase = FALSE;
+static PangoAttrList *blink_attr = NULL;	/* the "on" colour (bold red) */
+
+static PangoAttrList *
+blink_get_attr (void)
+{
+	if (!blink_attr)
+	{
+		blink_attr = pango_attr_list_new ();
+		pango_attr_list_insert (blink_attr,
+			pango_attr_foreground_new (0xf2f2, 0x4040, 0x4f4f));	/* red */
+		pango_attr_list_insert (blink_attr,
+			pango_attr_weight_new (PANGO_WEIGHT_BOLD));
+	}
+	return blink_attr;
+}
+
+static void
+chan_apply_attr (chan *ch, PangoAttrList *list)
 {
 	gtk_tree_store_set (ch->cv->store, &ch->iter, COL_ATTR, list, -1);
 	ch->cv->func_set_color (ch, list);
+}
+
+static gboolean
+blink_tick (gpointer unused)
+{
+	GSList *l;
+
+	blink_phase = !blink_phase;
+	for (l = blink_list; l; l = l->next)
+	{
+		chan *ch = l->data;
+		chan_apply_attr (ch, blink_phase ? blink_get_attr () : ch->blink_saved);
+	}
+	if (!blink_list)
+	{
+		blink_timer = 0;
+		return G_SOURCE_REMOVE;
+	}
+	return G_SOURCE_CONTINUE;
+}
+
+static void
+blink_start (chan *ch)
+{
+	PangoAttrList *cur = NULL;
+
+	if (ch->blinking)
+		return;
+	/* remember the resting colour so we can blink back to it */
+	gtk_tree_model_get (GTK_TREE_MODEL (ch->cv->store), &ch->iter,
+						COL_ATTR, &cur, -1);	/* owns a ref (boxed) */
+	ch->blink_saved = cur;
+	ch->blinking = 1;
+	blink_list = g_slist_prepend (blink_list, ch);
+	if (!blink_timer)
+	{
+		blink_phase = TRUE;
+		blink_timer = g_timeout_add (520, blink_tick, NULL);
+		blink_tick (NULL);	/* light up immediately */
+	}
+}
+
+static void
+blink_stop (chan *ch)
+{
+	if (!ch->blinking)
+		return;
+	ch->blinking = 0;
+	blink_list = g_slist_remove (blink_list, ch);
+	chan_apply_attr (ch, ch->blink_saved);	/* restore resting colour */
+	if (ch->blink_saved)
+	{
+		pango_attr_list_unref (ch->blink_saved);
+		ch->blink_saved = NULL;
+	}
+	if (!blink_list && blink_timer)
+	{
+		g_source_remove (blink_timer);
+		blink_timer = 0;
+	}
+}
+
+void
+chan_set_color (chan *ch, PangoAttrList *list)
+{
+	/* while blinking, keep the latest resting colour up to date */
+	if (ch->blinking && list != blink_attr)
+	{
+		if (ch->blink_saved)
+			pango_attr_list_unref (ch->blink_saved);
+		ch->blink_saved = list ? pango_attr_list_ref (list) : NULL;
+	}
+	chan_apply_attr (ch, list);
 }
 
 /* CloudIRC: show a per-row activity heartbeat.
@@ -505,6 +604,12 @@ chan_set_pulse (chan *ch, int level)
 		pix = pulse_men;
 	}
 	gtk_tree_store_set (ch->cv->store, &ch->iter, COL_PULSE, pix, -1);
+
+	/* mention (level 2) -> blink the channel name until it's read */
+	if (level >= 2)
+		blink_start (ch);
+	else
+		blink_stop (ch);
 }
 
 void
@@ -671,6 +776,7 @@ chan_remove (chan *ch, gboolean force)
 	}
 
 	ch->cv->size--;
+	blink_stop (ch);	/* CloudIRC: remove from the blink list first */
 	gtk_tree_store_remove (ch->cv->store, &ch->iter);
 	g_free (ch);
 	return TRUE;
