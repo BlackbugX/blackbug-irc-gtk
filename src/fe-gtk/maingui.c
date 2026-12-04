@@ -143,6 +143,28 @@ mg_chan_color (const char *name)
 	return chan_color_list[ci];
 }
 
+/* CloudIRC: colour the nick button (beside the input) with the user's own
+ * hash colour — the same colour their nick shows in channels. */
+static void
+mg_set_nick_label (GtkWidget *button, const char *nick)
+{
+	GtkWidget *l;
+	GdkColor *c;
+	char *m;
+
+	if (!button || !nick)
+		return;
+	l = gtk_bin_get_child (GTK_BIN (button));
+	if (!GTK_IS_LABEL (l))
+		return;
+	c = &colors[text_color_of ((char *) nick)];
+	m = g_markup_printf_escaped (
+		"<span foreground='#%02x%02x%02x' weight='bold'>%s</span>",
+		c->red >> 8, c->green >> 8, c->blue >> 8, nick);
+	gtk_label_set_markup (GTK_LABEL (l), m);
+	g_free (m);
+}
+
 static void
 mg_create_tab_colors (void)
 {
@@ -937,7 +959,10 @@ mg_populate (session *sess)
 
 	/* this one flickers, so only change if necessary */
 	if (strcmp (sess->server->nick, gtk_button_get_label (GTK_BUTTON (gui->nick_label))) != 0)
+	{
 		gtk_button_set_label (GTK_BUTTON (gui->nick_label), sess->server->nick);
+		mg_set_nick_label (gui->nick_label, sess->server->nick);	/* hash colour */
+	}
 
 	/* this is slow, so make it a timeout event */
 	if (!gui->is_tab)
@@ -3016,6 +3041,7 @@ mg_create_entry (session *sess, GtkWidget *box)
 
 	gui->nick_label = but = gtk_button_new_with_label (sess->server->nick);
 	gtk_button_set_relief (GTK_BUTTON (but), GTK_RELIEF_NONE);
+	mg_set_nick_label (but, sess->server->nick);	/* CloudIRC: hash colour */
 	gtk_widget_set_can_focus (but, FALSE);
 	gtk_box_pack_end (GTK_BOX (gui->nick_box), but, 0, 0, 0);
 	g_signal_connect (G_OBJECT (but), "clicked",

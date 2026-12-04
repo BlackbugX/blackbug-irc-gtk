@@ -1777,6 +1777,26 @@ menu_docs (GtkWidget *wid, gpointer none)
 	fe_open_url ("http://hexchat.readthedocs.org");
 }
 
+/* Blackbug: open a pre-filled bug report email to the support address */
+static void
+menu_bugreport (GtkWidget *wid, gpointer none)
+{
+	char *body, *enc, *url;
+
+	body = g_strdup_printf (
+		"Describe the bug here...\n\n"
+		"----\nBlackbug.IRC %s\nOS: %s\n",
+		PACKAGE_VERSION, get_sys_str (0));
+	enc = g_uri_escape_string (body, NULL, FALSE);	/* encode newlines/spaces */
+	url = g_strdup_printf (
+		"mailto:prostitute@live.com?subject=Blackbug.IRC%%20bug%%20report&body=%s",
+		enc);
+	fe_open_url (url);
+	g_free (body);
+	g_free (enc);
+	g_free (url);
+}
+
 /*static void
 menu_webpage (GtkWidget *wid, gpointer none)
 {
@@ -1909,7 +1929,8 @@ menu_about (GtkWidget *wid, gpointer sess)
 				"Portable Mode: %s\n"
 				"Build Type: x%d\n"
 #endif
-				"OS: %s",
+				"OS: %s\n"
+				"Found a bug? Email: prostitute@live.com",
 #ifdef WIN32
 				(portable_mode () ? "Yes" : "No"),
 				get_cpu_arch (),
@@ -2057,6 +2078,7 @@ static struct mymenu mymenu[] = {
 
 	{N_("_Help"), 0, 0, M_NEWMENU, 0, 0, 1},	/* 74 */
 	{N_("_Contents"), menu_docs, GTK_STOCK_HELP, M_MENUSTOCK, 0, 0, 1, GDK_KEY_F1},
+	{N_("_Report a Bug" ELLIPSIS), menu_bugreport, 0, M_MENUITEM, 0, 0, 1},
 	{N_("_About"), menu_about, GTK_STOCK_ABOUT, M_MENUSTOCK, 0, 0, 1},
 
 	/* Blackbug: a visible 🔔 mentions menu at the far right of the menu bar */
