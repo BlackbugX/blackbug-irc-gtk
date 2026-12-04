@@ -1781,7 +1781,7 @@ static void menu_theme_lilac    (GtkWidget *w, gpointer d) { cloudirc_theme_appl
 static void menu_theme_sakura   (GtkWidget *w, gpointer d) { cloudirc_theme_apply (4); }
 
 static struct mymenu mymenu[] = {
-	{N_("_Blackbug.IRC"), 0, 0, M_NEWMENU, MENU_ID_HEXCHAT, 0, 1},
+	{"\360\237\220\236", 0, 0, M_NEWMENU, MENU_ID_HEXCHAT, 0, 1},	/* 🐞 brand menu */
 	{N_("Network Li_st"), menu_open_server_list, (char *)&pix_book, M_MENUPIX, 0, 0, 1, GDK_KEY_s},
 	{0, 0, 0, M_SEP, 0, 0, 0},
 
