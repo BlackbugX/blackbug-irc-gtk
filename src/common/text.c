@@ -2072,7 +2072,13 @@ text_emit (int index, session *sess, char *a, char *b, char *c, char *d,
 	unsigned int stripcolor_args = (chanopt_is_set (prefs.hex_text_stripcolor_msg, sess->text_strip) ? 0xFFFFFFFF : 0);
 	char tbuf[NICKLEN + 4];
 
-	if (a != NULL && prefs.hex_text_color_nicks && (index == XP_TE_CHANACTION || index == XP_TE_CHANMSG))
+	if (a != NULL && prefs.hex_text_color_nicks &&
+		 (index == XP_TE_CHANACTION || index == XP_TE_CHANMSG ||
+		  /* CloudIRC: colour query (private message) nicks too, so they match
+		   * the nicklist / channel-message colours */
+		  index == XP_TE_PRIVMSG   || index == XP_TE_DPRIVMSG ||
+		  index == XP_TE_PRIVACTION || index == XP_TE_DPRIVACTION ||
+		  index == XP_TE_HCHANMSG  || index == XP_TE_HCHANACTION))
 	{
 		g_snprintf (tbuf, sizeof (tbuf), "\003%d%s", text_color_of (a), a);
 		a = tbuf;
