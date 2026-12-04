@@ -470,10 +470,11 @@ inbound_chanmsg (server *serv, session *sess, char *chan, char *from,
 
 	inbound_make_idtext (serv, idtext, sizeof (idtext), id);
 
-	if (is_hilight (from, text, sess, serv))
+	/* Blackbug: a muted channel never highlights (no bell/blink/beep/feed) */
+	if (!sess->blackbug_mute && is_hilight (from, text, sess, serv))
 	{
 		hilight = TRUE;
-		/* Blackbug: log it for the in-window 🔔 Mentions feed */
+		/* log it for the in-window 🔔 Mentions feed */
 		fe_mention_add (sess, from, text);
 	}
 

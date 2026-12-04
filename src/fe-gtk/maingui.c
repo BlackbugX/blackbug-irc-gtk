@@ -1620,6 +1620,14 @@ mg_create_alertmenu (session *sess, GtkWidget *menu)
 }
 
 static void
+mg_mute_toggle_cb (GtkWidget *item, session *sess)
+{
+	if (is_session (sess))
+		sess->blackbug_mute =
+			gtk_check_menu_item_get_active (GTK_CHECK_MENU_ITEM (item)) ? 1 : 0;
+}
+
+static void
 mg_create_tabmenu (session *sess, GdkEventButton *event, chan *ch)
 {
 	GtkWidget *menu, *item;
@@ -1643,6 +1651,16 @@ mg_create_tabmenu (session *sess, GdkEventButton *event, chan *ch)
 
 		/* per-channel alerts */
 		mg_create_alertmenu (sess, menu);
+
+		/* Blackbug: one-click mute (no bell/blink/beep for this channel) */
+		{
+			GtkWidget *mute = gtk_check_menu_item_new_with_label (_("Mute Highlights"));
+			gtk_check_menu_item_set_active (GTK_CHECK_MENU_ITEM (mute),
+											sess->blackbug_mute);
+			g_signal_connect (mute, "toggled", G_CALLBACK (mg_mute_toggle_cb), sess);
+			gtk_menu_shell_append (GTK_MENU_SHELL (menu), mute);
+			gtk_widget_show (mute);
+		}
 
 		/* per-channel settings */
 		mg_create_perchannelmenu (sess, menu);

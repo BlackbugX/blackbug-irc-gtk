@@ -376,6 +376,8 @@ typedef struct session
 	guint8 text_scrollback;
 	guint8 text_strip;
 
+	guint8 blackbug_mute;	/* CloudIRC: mute highlights (no bell/blink/beep) */
+
 	struct server *server;
 	tree *usertree;					/* alphabetical tree */
 	struct User *me;					/* points to myself in the usertree */
