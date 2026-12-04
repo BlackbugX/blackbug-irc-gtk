@@ -1892,7 +1892,20 @@ menu_about (GtkWidget *wid, gpointer sess)
 	gtk_window_set_transient_for (GTK_WINDOW(dialog), GTK_WINDOW(parent_window));
 	g_signal_connect (G_OBJECT(dialog), "response", G_CALLBACK(about_dialog_close), NULL);
 	g_signal_connect (G_OBJECT(dialog), "activate-link", G_CALLBACK(about_dialog_openurl), NULL);
-	
+
+	/* Blackbug: flatten the About dialog's buttons (no 3D/emboss) */
+	{
+		GtkWidget *aa = gtk_dialog_get_action_area (GTK_DIALOG (dialog));
+		if (aa)
+		{
+			GList *kids = gtk_container_get_children (GTK_CONTAINER (aa)), *l;
+			for (l = kids; l; l = l->next)
+				if (GTK_IS_BUTTON (l->data))
+					gtk_button_set_relief (GTK_BUTTON (l->data), GTK_RELIEF_NONE);
+			g_list_free (kids);
+		}
+	}
+
 	gtk_widget_show_all (GTK_WIDGET(dialog));
 }
 
@@ -2007,6 +2020,10 @@ static struct mymenu mymenu[] = {
 	{N_("_Help"), 0, 0, M_NEWMENU, 0, 0, 1},	/* 74 */
 	{N_("_Contents"), menu_docs, GTK_STOCK_HELP, M_MENUSTOCK, 0, 0, 1, GDK_KEY_F1},
 	{N_("_About"), menu_about, GTK_STOCK_ABOUT, M_MENUSTOCK, 0, 0, 1},
+
+	/* Blackbug: a visible 🔔 mentions menu at the far right of the menu bar */
+	{"\360\237\224\224", 0, 0, M_NEWMENU, 0, 0, 1},	/* 🔔 */
+	{N_("Open Mentions Feed"), menu_mentions, 0, M_MENUITEM, 0, 0, 1},
 
 	{0, 0, 0, M_END, 0, 0, 0},
 };
