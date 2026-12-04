@@ -16,4 +16,7 @@ void cloudirc_lock_gate (void);
 /* The username of the unlocked session ("" until the gate has run). */
 const char *cloudirc_lock_username (void);
 
+/* Fade the startup splash early (a server finished connecting). */
+void cloudirc_splash_dismiss (void);
+
 #endif

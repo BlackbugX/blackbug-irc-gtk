@@ -209,4 +209,8 @@ struct whois_card_info
 };
 void fe_whois_card (server *serv, struct whois_card_info *info);
 
+/* CloudIRC: fade the startup splash (called when a server finishes connecting,
+ * so the splash covers the connect phase and clears when ready). */
+void fe_splash_dismiss (void);
+
 #endif

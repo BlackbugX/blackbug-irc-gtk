@@ -525,13 +525,37 @@ restart:
 		gtk_main_iteration ();
 }
 
-/* Legacy auto-dismiss splash (kept for callers that just want the logo card). */
+/* The live startup splash, so a server-connected event can fade it early. */
+static GtkWidget *g_live_splash = NULL;
+
 static gboolean
 splash_destroy_cb (gpointer win)
 {
 	if (GTK_IS_WIDGET (win))
 		gtk_widget_destroy (GTK_WIDGET (win));
 	return G_SOURCE_REMOVE;
+}
+
+static void
+splash_forget_cb (gpointer data, GObject *gone)
+{
+	(void) data;
+	if ((GObject *) g_live_splash == gone)
+		g_live_splash = NULL;
+}
+
+/* Called when a server finishes connecting: let the splash linger a beat (so
+ * the handoff reads as "ready"), then fade — Neo waits ~1.2s after networks. */
+void
+cloudirc_splash_dismiss (void)
+{
+	static gboolean scheduled = FALSE;
+
+	if (!g_live_splash || scheduled)
+		return;
+	scheduled = TRUE;
+	g_timeout_add_full (G_PRIORITY_DEFAULT, 1000, splash_destroy_cb,
+						g_object_ref (g_live_splash), g_object_unref);
 }
 
 void
@@ -583,11 +607,28 @@ cloudirc_splash_show (void)
 	g_free (markup);
 	gtk_box_pack_start (GTK_BOX (box), quote, FALSE, FALSE, 4);
 
-	loading = make_label (
-		"<span foreground='#5c6273' size='x-small'>loading\342\200\246</span>");
-	gtk_box_pack_start (GTK_BOX (box), loading, FALSE, FALSE, 0);
+	/* spinner + "connecting…" — the splash covers the connect phase and is
+	 * faded by cloudirc_splash_dismiss() once a server registers (RPL_WELCOME),
+	 * with a hard safety cap so it can never trap startup. */
+	{
+		GtkWidget *row = gtk_hbox_new (FALSE, 8);
+		GtkWidget *align = gtk_alignment_new (0.5, 0.5, 0, 0);
+		GtkWidget *spin = gtk_spinner_new ();
+		gtk_widget_set_size_request (spin, 14, 14);
+		gtk_spinner_start (GTK_SPINNER (spin));
+		gtk_box_pack_start (GTK_BOX (row), spin, FALSE, FALSE, 0);
+		loading = make_label (
+			"<span foreground='#5c6273' size='x-small'>connecting\342\200\246</span>");
+		gtk_box_pack_start (GTK_BOX (row), loading, FALSE, FALSE, 0);
+		gtk_container_add (GTK_CONTAINER (align), row);
+		gtk_box_pack_start (GTK_BOX (box), align, FALSE, FALSE, 0);
+	}
+
+	g_live_splash = win;
+	g_object_weak_ref (G_OBJECT (win), splash_forget_cb, NULL);
 
 	gtk_widget_show_all (win);
-	g_timeout_add_full (G_PRIORITY_DEFAULT, 2100, splash_destroy_cb,
+	/* safety: never let the splash outlive a slow/failed connect */
+	g_timeout_add_full (G_PRIORITY_DEFAULT, 9000, splash_destroy_cb,
 						g_object_ref (win), g_object_unref);
 }

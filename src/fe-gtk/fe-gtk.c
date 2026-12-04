@@ -388,6 +388,12 @@ fe_main (void)
 }
 
 void
+fe_splash_dismiss (void)
+{
+	cloudirc_splash_dismiss ();
+}
+
+void
 fe_cleanup (void)
 {
 	/* it's saved when pressing OK in setup.c */
