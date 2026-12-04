@@ -798,45 +798,24 @@ fe_userlist_update (session *sess, struct User *user)
 	menu_create_nickinfo_menu (user, nick_submenu);
 }
 
-/* CloudIRC: open the colourful profile/WHOIS card instantly from the data we
- * already have in the userlist — no /whois round-trip, no text spam. */
+/* CloudIRC: open the colourful profile/WHOIS card. Fire a card-only WHOIS so
+ * the card gets the FULL picture — host, real name, channels, server, idle,
+ * sign-on, account, away — with the text output suppressed (no server-tab
+ * spam). The collector in proto-irc.c pops fe_whois_card() at end-of-whois. */
 static void
 menu_open_card_cb (GtkWidget *item, gpointer ud)
 {
-	struct User *user;
-	struct whois_card_info info;
-	char *at;
+	char buf[512];
 
-	if (!current_sess || !str_copy)
-		return;
-	user = userlist_find (current_sess, str_copy);
-	if (!user)
-		user = userlist_find_global (current_sess->server, str_copy);
-	if (!user)
+	if (!current_sess || !current_sess->server || !str_copy)
 		return;
 
-	memset (&info, 0, sizeof info);
-	info.idle = -1;
-	g_strlcpy (info.nick, user->nick, sizeof info.nick);
-	if (user->hostname)
-	{
-		at = strchr (user->hostname, '@');
-		if (at)
-		{
-			int n = (int) (at - user->hostname);
-			if (n >= (int) sizeof info.user)
-				n = sizeof info.user - 1;
-			memcpy (info.user, user->hostname, n);
-			info.user[n] = 0;
-			g_strlcpy (info.host, at + 1, sizeof info.host);
-		}
-		else
-			g_strlcpy (info.host, user->hostname, sizeof info.host);
-	}
-	if (user->realname)   g_strlcpy (info.realname, user->realname, sizeof info.realname);
-	if (user->account)    g_strlcpy (info.account, user->account, sizeof info.account);
-	if (user->servername) g_strlcpy (info.server, user->servername, sizeof info.server);
-	fe_whois_card (current_sess->server, &info);
+	/* ask for the card, hide the text; must be set before the command is sent */
+	current_sess->server->skip_next_whois = 1;
+	current_sess->server->whois_want_card = 1;
+
+	g_snprintf (buf, sizeof (buf), "WHOIS %s %s", str_copy, str_copy);
+	handle_command (current_sess, buf, FALSE);
 }
 
 void

@@ -537,9 +537,9 @@ splash_destroy_cb (gpointer win)
 void
 cloudirc_splash_show (void)
 {
-	GtkWidget *win, *frame, *box, *img, *title, *quote;
+	GtkWidget *win, *card, *box, *img, *title, *wm, *quote, *loading;
+	GdkPixbuf *logo;
 	char *markup;
-	GdkColor bg;
 
 	win = gtk_window_new (GTK_WINDOW_POPUP);
 	gtk_window_set_position (GTK_WINDOW (win), GTK_WIN_POS_CENTER_ALWAYS);
@@ -547,33 +547,47 @@ cloudirc_splash_show (void)
 	gtk_window_set_resizable (GTK_WINDOW (win), FALSE);
 	gtk_window_set_type_hint (GTK_WINDOW (win), GDK_WINDOW_TYPE_HINT_SPLASHSCREEN);
 	gtk_window_set_keep_above (GTK_WINDOW (win), TRUE);
+	gtk_widget_set_size_request (win, 340, -1);
+	if (pix_hexchat)
+		gtk_window_set_icon (GTK_WINDOW (win), pix_hexchat);
+	/* soft rounded corners + gradient, same card look as the lock screen */
+	g_signal_connect (win, "size-allocate", G_CALLBACK (card_shape), NULL);
 
-	frame = gtk_event_box_new ();
-	if (gdk_color_parse ("#14161c", &bg))
-		gtk_widget_modify_bg (frame, GTK_STATE_NORMAL, &bg);
-	gtk_container_add (GTK_CONTAINER (win), frame);
+	card = gtk_event_box_new ();
+	gtk_widget_set_app_paintable (card, TRUE);
+	g_signal_connect (card, "expose-event", G_CALLBACK (card_expose), NULL);
+	gtk_container_add (GTK_CONTAINER (win), card);
 
 	box = gtk_vbox_new (FALSE, 10);
-	gtk_container_set_border_width (GTK_CONTAINER (box), 28);
-	gtk_container_add (GTK_CONTAINER (frame), box);
+	gtk_container_set_border_width (GTK_CONTAINER (box), 30);
+	gtk_container_add (GTK_CONTAINER (card), box);
 
-	if (pix_hexchat)
-	{
-		img = gtk_image_new_from_pixbuf (pix_hexchat);
-		gtk_box_pack_start (GTK_BOX (box), img, FALSE, FALSE, 0);
-	}
+	logo = ladybug_icon (84);
+	img = gtk_image_new_from_pixbuf (logo);
+	if (logo)
+		g_object_unref (logo);
+	gtk_box_pack_start (GTK_BOX (box), img, FALSE, FALSE, 2);
 
 	title = make_label (
-		"<span foreground='#e6e8ef' size='xx-large' weight='bold'>\360\237\220\236 Blackbug.IRC</span>");
+		"<span foreground='#eef0f6' size='xx-large' weight='bold'>Blackbug.IRC</span>");
 	gtk_box_pack_start (GTK_BOX (box), title, FALSE, FALSE, 0);
 
+	wm = make_label (
+		"<span foreground='#8b93a7' size='small'>"
+		"\320\262\342\204\223\316\261\302\242\320\272\320\262\317\205g.org \360\237\220\236</span>");
+	gtk_box_pack_start (GTK_BOX (box), wm, FALSE, FALSE, 0);
+
 	markup = g_markup_printf_escaped (
-		"<span foreground='#8b93a7' style='italic' size='small'>%s</span>", random_quote ());
+		"<span foreground='#7f8698' style='italic' size='small'>%s</span>", random_quote ());
 	quote = make_label (markup);
 	g_free (markup);
-	gtk_box_pack_start (GTK_BOX (box), quote, FALSE, FALSE, 0);
+	gtk_box_pack_start (GTK_BOX (box), quote, FALSE, FALSE, 4);
+
+	loading = make_label (
+		"<span foreground='#5c6273' size='x-small'>loading\342\200\246</span>");
+	gtk_box_pack_start (GTK_BOX (box), loading, FALSE, FALSE, 0);
 
 	gtk_widget_show_all (win);
-	g_timeout_add_full (G_PRIORITY_DEFAULT, 1900, splash_destroy_cb,
+	g_timeout_add_full (G_PRIORITY_DEFAULT, 2100, splash_destroy_cb,
 						g_object_ref (win), g_object_unref);
 }

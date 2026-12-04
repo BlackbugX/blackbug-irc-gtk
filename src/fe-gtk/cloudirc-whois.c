@@ -201,6 +201,7 @@ fe_whois_card (server *serv, struct whois_card_info *info)
 	add_row (grid, &row, _("account"), info->account);
 	add_row (grid, &row, _("server"), info->server);
 	add_row (grid, &row, _("channels"), info->channels);
+	add_row (grid, &row, _("away"), info->away);
 
 	if (info->idle >= 0)
 	{

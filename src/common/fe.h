@@ -203,6 +203,7 @@ struct whois_card_info
 	char server[320];
 	char channels[640];
 	char account[128];
+	char away[320];	/* away message, or empty */
 	long idle;	/* seconds idle, or -1 */
 	long signon;	/* unix time, or 0 */
 };

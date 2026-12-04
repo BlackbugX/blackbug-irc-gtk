@@ -557,6 +557,8 @@ typedef struct server
 	unsigned int no_login:1;
 	unsigned int skip_next_userhost:1;/* used for "get my ip from server" */
 	unsigned int skip_next_whois:1;	/* hide whois output */
+	unsigned int whois_want_card:1;	/* CloudIRC: collect+pop the profile card
+									 * for this whois even when output is hidden */
 	unsigned int inside_whois:1;
 	unsigned int doing_dns:1;			/* /dns has been done */
 	unsigned int end_of_motd:1;		/* end of motd reached (logged in) */

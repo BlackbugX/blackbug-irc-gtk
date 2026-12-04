@@ -48,6 +48,8 @@
 #include "xtext.h"
 #include "fkeys.h"
 
+#include <pango/pangocairo.h>	/* Blackbug: corner watermark */
+
 #define charlen(str) g_utf8_skip[*(guchar *)(str)]
 
 #ifdef WIN32
@@ -1041,6 +1043,48 @@ gtk_xtext_draw_marker (GtkXText * xtext, textentry * ent, int y)
 	}
 }
 
+/* Blackbug.IRC: a subtle brand watermark in the bottom-right of the chat
+ * window — "— вℓα¢квυg.org 🐞". Drawn after each paint, low-alpha so it never
+ * gets in the way of reading. */
+static void
+gtk_xtext_draw_watermark (GtkXText *xtext)
+{
+	GtkWidget *widget = GTK_WIDGET (xtext);
+	static const char *mark =
+		"\342\200\224 \320\262\342\204\223\316\261\302\242\320\272\320\262\317\205g.org \360\237\220\236";
+	cairo_t *cr;
+	PangoLayout *pl;
+	PangoFontDescription *fd;
+	int tw = 0, th = 0;
+	double lum;
+	GdkColor bg;
+
+	if (!widget->window || widget->allocation.width < 120)
+		return;
+
+	cr = gdk_cairo_create (widget->window);
+	pl = gtk_widget_create_pango_layout (widget, mark);
+	fd = pango_font_description_from_string ("Sans 8");
+	pango_layout_set_font_description (pl, fd);
+	pango_layout_get_pixel_size (pl, &tw, &th);
+
+	/* contrast: light watermark on a dark bg, dark on a light bg */
+	bg = xtext->palette[XTEXT_BG];
+	lum = (0.299 * bg.red + 0.587 * bg.green + 0.114 * bg.blue) / 65535.0;
+	if (lum < 0.5)
+		cairo_set_source_rgba (cr, 1, 1, 1, 0.16);	/* dark theme */
+	else
+		cairo_set_source_rgba (cr, 0, 0, 0, 0.20);	/* light theme */
+
+	cairo_move_to (cr, widget->allocation.width - tw - 12,
+				   widget->allocation.height - th - 7);
+	pango_cairo_show_layout (cr, pl);
+
+	pango_font_description_free (fd);
+	g_object_unref (pl);
+	cairo_destroy (cr);
+}
+
 static void
 gtk_xtext_paint (GtkWidget *widget, GdkRectangle *area)
 {
@@ -1105,6 +1149,8 @@ xit:
 	x = xtext->buffer->indent - ((xtext->space_width + 1) / 2);
 	if (area->x <= x)
 		gtk_xtext_draw_sep (xtext, -1);
+
+	gtk_xtext_draw_watermark (xtext);
 }
 
 static gboolean

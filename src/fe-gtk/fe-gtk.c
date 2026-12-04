@@ -349,8 +349,11 @@ fe_init (void)
 	cloudirc_theme_load_saved ();	/* CloudIRC: override colors[] with the saved theme */
 	key_init ();
 	pixmaps_init ();
-	cloudirc_lock_gate ();	/* Blackbug: splash + username/password app-lock,
+	cloudirc_lock_gate ();	/* Blackbug: username/password app-lock,
 							 * blocks until unlocked (Exit quits). */
+	cloudirc_splash_show ();	/* Neo-style splash AFTER unlock: 🐞 + a random
+							 * quote, covering the main window as it builds,
+							 * then auto-fades (like Neo's "loading buffers"). */
 
 #ifdef HAVE_GTK_MAC
 	gtkosx_application_set_dock_icon_pixbuf (osx_app, pix_hexchat);
