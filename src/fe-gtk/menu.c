@@ -58,6 +58,7 @@
 #include "cloudirc-themes.h"
 #include "cloudirc-linkpreview.h"
 #include "cloudirc-icons.h"
+#include "cloudirc-avatar.h"
 #include "plugingui.h"
 #include "search.h"
 #include "textgui.h"
@@ -666,93 +667,105 @@ copy_to_clipboard_cb (GtkWidget *item, char *url)
 
 /* returns boolean: Some data is missing */
 
+/* append one "<b>Label</b> value" markup row to the info vbox */
+static void
+nickinfo_row (GtkWidget *vbox, const char *label, const char *value)
+{
+	GtkWidget *l = gtk_label_new (NULL);
+	char *m = g_markup_printf_escaped (
+		"<span foreground='#8b93a7'><tt><b>%-10s</b></tt></span> %s",
+		label, value ? value : "");
+	gtk_label_set_markup (GTK_LABEL (l), m);
+	g_free (m);
+	gtk_misc_set_alignment (GTK_MISC (l), 0.0, 0.5);
+	gtk_box_pack_start (GTK_BOX (vbox), l, FALSE, FALSE, 0);
+}
+
 static gboolean
 menu_create_nickinfo_menu (struct User *user, GtkWidget *submenu)
 {
-	char buf[512];
 	char unknown[96];
-	char *real, *fmt, *users_country;
+	char *real, *users_country;
 	struct away_msg *away;
 	gboolean missing = FALSE;
-	GtkWidget *item;
+	GtkWidget *item, *hbox, *vbox, *img;
+	GdkPixbuf *avatar;
 
-	/* let the translators tweak this if need be */
-	fmt = _("<tt><b>%-11s</b></tt> %s");
 	g_snprintf (unknown, sizeof (unknown), "<i>%s</i>", _("Unknown"));
+
+	/* One composite "card" row: avatar on the left (full height of the info
+	 * block), the info fields stacked on the right — like Blackbug.IRC Neo. */
+	item = gtk_menu_item_new ();
+	hbox = gtk_hbox_new (FALSE, 12);
+	gtk_container_set_border_width (GTK_CONTAINER (hbox), 4);
+	gtk_container_add (GTK_CONTAINER (item), hbox);
+
+	avatar = cloudirc_avatar_for_nick (user->nick, 72);
+	img = gtk_image_new_from_pixbuf (avatar);
+	if (avatar)
+		g_object_unref (avatar);
+	gtk_misc_set_alignment (GTK_MISC (img), 0.5, 0.0);	/* top-aligned, left col */
+	gtk_box_pack_start (GTK_BOX (hbox), img, FALSE, FALSE, 0);
+
+	vbox = gtk_vbox_new (FALSE, 1);
+	gtk_box_pack_start (GTK_BOX (hbox), vbox, TRUE, TRUE, 0);
+
+	/* nick heading */
+	{
+		GtkWidget *head = gtk_label_new (NULL);
+		char *m = g_markup_printf_escaped (
+			"<span foreground='#eef0f6' weight='bold' size='large'>%s</span>",
+			user->nick);
+		gtk_label_set_markup (GTK_LABEL (head), m);
+		g_free (m);
+		gtk_misc_set_alignment (GTK_MISC (head), 0.0, 0.5);
+		gtk_box_pack_start (GTK_BOX (vbox), head, FALSE, FALSE, 0);
+	}
 
 	if (user->realname)
 	{
-		real = strip_color (user->realname, -1, STRIP_ALL|STRIP_ESCMARKUP);
-		g_snprintf (buf, sizeof (buf), fmt, _("Real Name:"), real);
+		real = strip_color (user->realname, -1, STRIP_ALL | STRIP_ESCMARKUP);
+		nickinfo_row (vbox, _("Real Name:"), real);
 		g_free (real);
-	} else
-	{
-		g_snprintf (buf, sizeof (buf), fmt, _("Real Name:"), unknown);
 	}
-	item = menu_quick_item (0, buf, submenu, XCMENU_MARKUP, 0, 0);
-	g_signal_connect (G_OBJECT (item), "activate",
-							G_CALLBACK (copy_to_clipboard_cb), 
-							user->realname ? user->realname : unknown);
+	else
+		nickinfo_row (vbox, _("Real Name:"), unknown);
 
-	g_snprintf (buf, sizeof (buf), fmt, _("User:"),
-				 user->hostname ? user->hostname : unknown);
-	item = menu_quick_item (0, buf, submenu, XCMENU_MARKUP, 0, 0);
-	g_signal_connect (G_OBJECT (item), "activate",
-							G_CALLBACK (copy_to_clipboard_cb), 
-							user->hostname ? user->hostname : unknown);
-	
-	g_snprintf (buf, sizeof (buf), fmt, _("Account:"),
-				 user->account ? user->account : unknown);
-	item = menu_quick_item (0, buf, submenu, XCMENU_MARKUP, 0, 0);
-	g_signal_connect (G_OBJECT (item), "activate",
-							G_CALLBACK (copy_to_clipboard_cb), 
-							user->account ? user->account : unknown);
+	nickinfo_row (vbox, _("User:"), user->hostname ? user->hostname : unknown);
+	nickinfo_row (vbox, _("Account:"), user->account ? user->account : unknown);
 
 	users_country = country (user->hostname);
 	if (users_country)
-	{
-		g_snprintf (buf, sizeof (buf), fmt, _ ("Country:"), users_country);
-		item = menu_quick_item (0, buf, submenu, XCMENU_MARKUP, 0, 0);
-		g_signal_connect (G_OBJECT (item), "activate",
-			G_CALLBACK (copy_to_clipboard_cb), users_country);
-	}
+		nickinfo_row (vbox, _("Country:"), users_country);
 
-	g_snprintf (buf, sizeof (buf), fmt, _("Server:"),
-				 user->servername ? user->servername : unknown);
-	item = menu_quick_item (0, buf, submenu, XCMENU_MARKUP, 0, 0);
-	g_signal_connect (G_OBJECT (item), "activate",
-							G_CALLBACK (copy_to_clipboard_cb), 
-							user->servername ? user->servername : unknown);
+	nickinfo_row (vbox, _("Server:"), user->servername ? user->servername : unknown);
 
 	if (user->lasttalk)
 	{
 		char min[96];
-
 		g_snprintf (min, sizeof (min), _("%u minutes ago"),
 					(unsigned int) ((time (0) - user->lasttalk) / 60));
-		g_snprintf (buf, sizeof (buf), fmt, _("Last Msg:"), min);
-	} else
-	{
-		g_snprintf (buf, sizeof (buf), fmt, _("Last Msg:"), unknown);
+		nickinfo_row (vbox, _("Last Msg:"), min);
 	}
-	menu_quick_item (0, buf, submenu, XCMENU_MARKUP, 0, 0);
+	else
+		nickinfo_row (vbox, _("Last Msg:"), unknown);
 
 	if (user->away)
 	{
 		away = server_away_find_message (current_sess->server, user->nick);
 		if (away)
 		{
-			char *msg = strip_color (away->message ? away->message : unknown, -1, STRIP_ALL|STRIP_ESCMARKUP);
-			g_snprintf (buf, sizeof (buf), fmt, _("Away Msg:"), msg);
+			char *msg = strip_color (away->message ? away->message : unknown,
+									 -1, STRIP_ALL | STRIP_ESCMARKUP);
+			nickinfo_row (vbox, _("Away Msg:"), msg);
 			g_free (msg);
-			item = menu_quick_item (0, buf, submenu, XCMENU_MARKUP, 0, 0);
-			g_signal_connect (G_OBJECT (item), "activate",
-									G_CALLBACK (copy_to_clipboard_cb), 
-									away->message ? away->message : unknown);
 		}
 		else
 			missing = TRUE;
 	}
+
+	gtk_widget_show_all (item);
+	gtk_menu_shell_append (GTK_MENU_SHELL (submenu), item);
 
 	return missing;
 }

@@ -850,7 +850,6 @@ xchat_init (void)
 	g_snprintf (buf, sizeof (buf),
 		"NAME %s~%s~\n"				"CMD query %%s\n\n"\
 		"NAME %s~%s~\n"				"CMD send %%s\n\n"\
-		"NAME %s~%s~\n"				"CMD whois %%s %%s\n\n"\
 		"NAME %s~%s~\n"				"CMD notify -n ASK %%s\n\n"\
 		"NAME %s~%s~\n"				"CMD ignore %%s!*@* ALL\n\n"\
 
@@ -879,7 +878,6 @@ xchat_init (void)
 
 		_("_Open Dialog Window"), "gtk-go-up",
 		_("_Send a File" ELLIPSIS), "gtk-floppy",
-		_("_User Info (WhoIs)"), "gtk-info",
 		_("_Add to Friends List" ELLIPSIS), "gtk-add",
 		_("_Ignore"), "gtk-stop",
 		_("O_perator Actions"),
