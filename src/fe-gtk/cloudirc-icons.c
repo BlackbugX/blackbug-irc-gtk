@@ -354,18 +354,175 @@ cloudirc_ui_icon (const char *key, int px)
 		cairo_close_path (cr);
 		cairo_stroke (cr);
 	}
-	else if (!strcmp (key, "help"))		/* circle + ? */
+	else if (!strcmp (key, "help") || !strcmp (key, "about"))	/* circle + ? */
 	{
 		cairo_text_extents_t ext;
+		const char *g = !strcmp (key, "about") ? "i" : "?";
 		cairo_arc (cr, c, c, S * 0.36, 0, 2 * G_PI);
 		cairo_stroke (cr);
 		cairo_select_font_face (cr, "Sans", CAIRO_FONT_SLANT_NORMAL,
 								CAIRO_FONT_WEIGHT_BOLD);
-		cairo_set_font_size (cr, S * 0.55);
-		cairo_text_extents (cr, "?", &ext);
+		cairo_set_font_size (cr, S * 0.52);
+		cairo_text_extents (cr, g, &ext);
 		cairo_move_to (cr, c - (ext.width / 2 + ext.x_bearing),
 						   c - (ext.height / 2 + ext.y_bearing));
-		cairo_show_text (cr, "?");
+		cairo_show_text (cr, g);
+	}
+	else if (!strcmp (key, "close"))	/* x */
+	{
+		cairo_move_to (cr, 0.32 * S, 0.32 * S); cairo_line_to (cr, 0.68 * S, 0.68 * S);
+		cairo_move_to (cr, 0.68 * S, 0.32 * S); cairo_line_to (cr, 0.32 * S, 0.68 * S);
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "quit"))		/* power symbol */
+	{
+		cairo_arc (cr, c, c + 0.04 * S, S * 0.30, -1.15 * G_PI, 0.15 * G_PI);
+		cairo_stroke (cr);
+		cairo_move_to (cr, c, 0.16 * S); cairo_line_to (cr, c, 0.48 * S);
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "connect") || !strcmp (key, "join"))	/* arrow into bar */
+	{
+		cairo_move_to (cr, 0.20 * S, c); cairo_line_to (cr, 0.60 * S, c);
+		cairo_move_to (cr, 0.44 * S, 0.34 * S); cairo_line_to (cr, 0.60 * S, c);
+		cairo_line_to (cr, 0.44 * S, 0.66 * S);
+		cairo_move_to (cr, 0.74 * S, 0.22 * S); cairo_line_to (cr, 0.74 * S, 0.78 * S);
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "disconnect"))	/* arrow out of bar */
+	{
+		cairo_move_to (cr, 0.66 * S, c); cairo_line_to (cr, 0.26 * S, c);
+		cairo_move_to (cr, 0.42 * S, 0.34 * S); cairo_line_to (cr, 0.26 * S, c);
+		cairo_line_to (cr, 0.42 * S, 0.66 * S);
+		cairo_move_to (cr, 0.74 * S, 0.22 * S); cairo_line_to (cr, 0.74 * S, 0.78 * S);
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "list"))		/* bulleted list */
+	{
+		int i;
+		for (i = 0; i < 3; i++)
+		{
+			double yy = (0.28 + i * 0.22) * S;
+			cairo_arc (cr, 0.26 * S, yy, 0.05 * S, 0, 2 * G_PI);
+			cairo_fill (cr);
+			cairo_move_to (cr, 0.40 * S, yy); cairo_line_to (cr, 0.80 * S, yy);
+			cairo_stroke (cr);
+		}
+	}
+	else if (!strcmp (key, "search"))	/* magnifier */
+	{
+		cairo_arc (cr, 0.44 * S, 0.44 * S, S * 0.22, 0, 2 * G_PI);
+		cairo_stroke (cr);
+		cairo_move_to (cr, 0.60 * S, 0.60 * S); cairo_line_to (cr, 0.80 * S, 0.80 * S);
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "doc") || !strcmp (key, "log"))	/* document */
+	{
+		int i;
+		cairo_rectangle (cr, 0.28 * S, 0.18 * S, 0.44 * S, 0.64 * S);
+		cairo_stroke (cr);
+		for (i = 0; i < 3; i++)
+		{
+			double yy = (0.34 + i * 0.16) * S;
+			cairo_move_to (cr, 0.36 * S, yy); cairo_line_to (cr, 0.64 * S, yy);
+		}
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "copy"))		/* two overlapping rects */
+	{
+		cairo_rectangle (cr, 0.22 * S, 0.22 * S, 0.40 * S, 0.40 * S);
+		cairo_stroke (cr);
+		cairo_rectangle (cr, 0.40 * S, 0.40 * S, 0.40 * S, 0.40 * S);
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "clear"))	/* eraser */
+	{
+		cairo_save (cr);
+		cairo_translate (cr, c, c);
+		cairo_rotate (cr, -0.6);
+		cairo_rectangle (cr, -0.28 * S, -0.16 * S, 0.56 * S, 0.32 * S);
+		cairo_restore (cr);
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "save"))		/* floppy disk */
+	{
+		cairo_rectangle (cr, 0.22 * S, 0.22 * S, 0.56 * S, 0.56 * S);
+		cairo_stroke (cr);
+		cairo_rectangle (cr, 0.36 * S, 0.22 * S, 0.28 * S, 0.18 * S);
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "marker"))	/* flag */
+	{
+		cairo_move_to (cr, 0.30 * S, 0.18 * S); cairo_line_to (cr, 0.30 * S, 0.82 * S);
+		cairo_stroke (cr);
+		cairo_move_to (cr, 0.30 * S, 0.20 * S);
+		cairo_line_to (cr, 0.72 * S, 0.30 * S);
+		cairo_line_to (cr, 0.30 * S, 0.44 * S);
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "friends"))	/* two heads */
+	{
+		cairo_arc (cr, 0.38 * S, 0.40 * S, 0.12 * S, 0, 2 * G_PI); cairo_stroke (cr);
+		cairo_arc (cr, 0.64 * S, 0.44 * S, 0.10 * S, 0, 2 * G_PI); cairo_stroke (cr);
+		cairo_arc (cr, 0.38 * S, 0.86 * S, 0.22 * S, G_PI, 2 * G_PI); cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "ignore"))	/* no-entry */
+	{
+		cairo_arc (cr, c, c, S * 0.32, 0, 2 * G_PI);
+		cairo_stroke (cr);
+		cairo_move_to (cr, 0.28 * S, 0.28 * S); cairo_line_to (cr, 0.72 * S, 0.72 * S);
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "transfer"))	/* up/down arrows */
+	{
+		cairo_move_to (cr, 0.36 * S, 0.80 * S); cairo_line_to (cr, 0.36 * S, 0.24 * S);
+		cairo_move_to (cr, 0.26 * S, 0.38 * S); cairo_line_to (cr, 0.36 * S, 0.24 * S);
+		cairo_line_to (cr, 0.46 * S, 0.38 * S);
+		cairo_move_to (cr, 0.64 * S, 0.20 * S); cairo_line_to (cr, 0.64 * S, 0.76 * S);
+		cairo_move_to (cr, 0.54 * S, 0.62 * S); cairo_line_to (cr, 0.64 * S, 0.76 * S);
+		cairo_line_to (cr, 0.74 * S, 0.62 * S);
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "chart"))	/* grid */
+	{
+		cairo_rectangle (cr, 0.22 * S, 0.22 * S, 0.56 * S, 0.56 * S);
+		cairo_move_to (cr, c, 0.22 * S); cairo_line_to (cr, c, 0.78 * S);
+		cairo_move_to (cr, 0.22 * S, c); cairo_line_to (cr, 0.78 * S, c);
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "keyboard"))	/* key row */
+	{
+		int i;
+		cairo_rectangle (cr, 0.18 * S, 0.32 * S, 0.64 * S, 0.36 * S);
+		cairo_stroke (cr);
+		for (i = 0; i < 3; i++)
+		{
+			cairo_arc (cr, (0.30 + i * 0.20) * S, 0.44 * S, 0.02 * S, 0, 2 * G_PI);
+			cairo_fill (cr);
+		}
+		cairo_move_to (cr, 0.30 * S, 0.58 * S); cairo_line_to (cr, 0.70 * S, 0.58 * S);
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "plugin"))	/* puzzle-ish block */
+	{
+		cairo_rectangle (cr, 0.24 * S, 0.30 * S, 0.52 * S, 0.46 * S);
+		cairo_stroke (cr);
+		cairo_arc (cr, c, 0.30 * S, 0.09 * S, G_PI, 2 * G_PI);
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "link"))		/* two links */
+	{
+		cairo_arc (cr, 0.40 * S, c, 0.16 * S, 0, 2 * G_PI); cairo_stroke (cr);
+		cairo_arc (cr, 0.62 * S, c, 0.16 * S, 0, 2 * G_PI); cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "bubble"))	/* speech bubble */
+	{
+		draw_bubble (cr, S);
+	}
+	else if (!strcmp (key, "dot"))		/* generic bullet */
+	{
+		cairo_arc (cr, c, c, S * 0.13, 0, 2 * G_PI);
+		cairo_fill (cr);
 	}
 	else
 	{

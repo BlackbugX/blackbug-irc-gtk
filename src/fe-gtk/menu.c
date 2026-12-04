@@ -2308,6 +2308,76 @@ menu_toplevel_icon_key (const char *eng)
 	return NULL;
 }
 
+/* CloudIRC: pick a line-icon key for a menu item from its English label.
+ * Falls back to a generic bullet ("dot") so every item gets an icon. */
+static const char *
+menu_item_icon_key (const char *eng)
+{
+	char buf[128];
+	const char *s;
+	char *d;
+
+	if (!eng || !eng[0])
+		return "dot";
+	for (s = eng, d = buf; *s && d < buf + sizeof (buf) - 1; s++)
+		if (*s != '_')
+			*d++ = g_ascii_tolower ((guchar) *s);
+	*d = 0;
+
+	if (strstr (buf, "disconnect"))  return "disconnect";
+	if (strstr (buf, "reconnect") || strstr (buf, "connect")) return "connect";
+	if (strstr (buf, "quit"))        return "quit";
+	if (strstr (buf, "close"))       return "close";
+	if (strstr (buf, "join"))        return "join";
+	if (strstr (buf, "network"))     return "server";
+	if (strstr (buf, "preferences")) return "settings";
+	if (strstr (buf, "character chart")) return "chart";
+	if (strstr (buf, "network meters"))  return "chart";
+	if (strstr (buf, "direct chat")) return "bubble";
+	if (strstr (buf, "transfer"))    return "transfer";
+	if (strstr (buf, "friends"))     return "friends";
+	if (strstr (buf, "ignore"))      return "ignore";
+	if (strstr (buf, "plugin") || strstr (buf, "script")) return "plugin";
+	if (strstr (buf, "raw log"))     return "log";
+	if (strstr (buf, "url"))         return "link";
+	if (strstr (buf, "marker"))      return "marker";
+	if (strstr (buf, "copy"))        return "copy";
+	if (strstr (buf, "clear"))       return "clear";
+	if (strstr (buf, "save"))        return "save";
+	if (strstr (buf, "search"))      return "search";
+	if (strstr (buf, "detach"))      return "window";
+	if (strstr (buf, "switcher"))    return "list";
+	if (strstr (buf, "contents"))    return "help";
+	if (strstr (buf, "about"))       return "about";
+	if (strstr (buf, "keyboard"))    return "keyboard";
+	if (strstr (buf, "list"))        return "list";
+	if (strstr (buf, "ctcp") || strstr (buf, "replace") || strstr (buf, "dialog") ||
+		 strstr (buf, "text events") || strstr (buf, "command")) return "settings";
+	if (strstr (buf, "midnight") || strstr (buf, "nord") || strstr (buf, "forest") ||
+		 strstr (buf, "lilac") || strstr (buf, "sakura")) return "themes";
+	return "dot";
+}
+
+/* build an image menu item carrying a Blackbug line icon chosen from `eng` */
+static GtkWidget *
+menu_lineicon_item (const char *label, const char *eng)
+{
+	GtkWidget *item = gtk_image_menu_item_new_with_mnemonic (label);
+	GdkPixbuf *pb = cloudirc_ui_icon (menu_item_icon_key (eng), 16);
+
+	if (pb)
+	{
+		GtkWidget *img = gtk_image_new_from_pixbuf (pb);
+		g_object_unref (pb);
+		gtk_image_menu_item_set_image (GTK_IMAGE_MENU_ITEM (item), img);
+		gtk_widget_show (img);
+#if GTK_CHECK_VERSION(2,16,0)
+		gtk_image_menu_item_set_always_show_image (GTK_IMAGE_MENU_ITEM (item), TRUE);
+#endif
+	}
+	return item;
+}
+
 /* copy of `src` with mnemonic underscores removed (for a tooltip) */
 static char *
 menu_strip_mnemonic (const char *src)
@@ -2403,6 +2473,9 @@ menu_create_main (void *accel_group, int bar, int away, int toplevel,
 	settings = gtk_widget_get_settings (menu_bar);
 	if (settings)
 	{
+		/* CloudIRC: show our line icons in menus (GTK hides menu images by
+		 * default on many themes) */
+		g_object_set (settings, "gtk-menu-images", TRUE, NULL);
 		g_object_get (settings, "gtk-key-theme-name", &key_theme, NULL);
 		if (key_theme)
 		{
@@ -2498,11 +2571,12 @@ menu_create_main (void *accel_group, int bar, int away, int toplevel,
 			goto normalitem;
 
 		case M_MENUSTOCK:
-			item = create_icon_menu (_(mymenu[i].text), mymenu[i].image, TRUE);
+			/* CloudIRC: use our line icon instead of the GTK stock icon */
+			item = menu_lineicon_item (_(mymenu[i].text), mymenu[i].text);
 			goto normalitem;
 
 		case M_MENUITEM:
-			item = gtk_menu_item_new_with_mnemonic (_(mymenu[i].text));
+			item = menu_lineicon_item (_(mymenu[i].text), mymenu[i].text);
 normalitem:
 			if (mymenu[i].key != 0)
 				gtk_widget_add_accelerator (item, "activate", accel_group,
@@ -2563,7 +2637,8 @@ togitem:
 		case M_MENUSUB:
 			group = NULL;
 			submenu = gtk_menu_new ();
-			item = create_icon_menu (_(mymenu[i].text), mymenu[i].image, TRUE);
+			/* CloudIRC: line icon on submenu parents too */
+			item = menu_lineicon_item (_(mymenu[i].text), mymenu[i].text);
 			/* record the English name for /menu */
 			g_object_set_data (G_OBJECT (item), "name", mymenu[i].text);
 			gtk_menu_item_set_submenu (GTK_MENU_ITEM (item), submenu);
