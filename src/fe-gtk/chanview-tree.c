@@ -248,7 +248,7 @@ cv_tree_init (chanview *cv)
 		gtk_tree_view_column_pack_start (pcol, prend, FALSE);
 		gtk_tree_view_column_set_attributes (pcol, prend, "pixbuf", COL_PULSE, NULL);
 		gtk_tree_view_column_set_sizing (pcol, GTK_TREE_VIEW_COLUMN_FIXED);
-		gtk_tree_view_column_set_fixed_width (pcol, 12);
+		gtk_tree_view_column_set_fixed_width (pcol, 10);
 		gtk_tree_view_append_column (GTK_TREE_VIEW (view), pcol);
 	}
 

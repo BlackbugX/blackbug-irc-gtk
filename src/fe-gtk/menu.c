@@ -844,7 +844,7 @@ menu_nickmenu (session *sess, GdkEventButton *event, char *nick, int num_sel)
 {
 	char buf[512];
 	struct User *user;
-	GtkWidget *submenu, *menu = gtk_menu_new ();
+	GtkWidget *menu = gtk_menu_new ();
 
 	g_free (str_copy);
 	str_copy = g_strdup (nick);
@@ -864,18 +864,26 @@ menu_nickmenu (session *sess, GdkEventButton *event, char *nick, int num_sel)
 			user = userlist_find_global (current_sess->server, nick);
 		if (user)
 		{
-			nick_submenu = submenu = menu_quick_sub (nick, menu, NULL, XCMENU_DOLIST, -1);
+			/* One entry, labelled with the nick and a mini avatar on the left:
+			 * it opens the zoomable Profile Card (avatar + all the info). No
+			 * separate "information" submenu — the card holds the same data. */
+			GdkPixbuf *av = cloudirc_avatar_for_nick (nick, 24);
+			GtkWidget *it = gtk_image_menu_item_new_with_label (nick);
 
-			if (menu_create_nickinfo_menu (user, submenu) ||
-				 !user->hostname || !user->realname || !user->servername)
+			if (av)
 			{
-				g_signal_connect (G_OBJECT (submenu), "show", G_CALLBACK (menu_nickinfo_cb), sess);
+				GtkWidget *im = gtk_image_new_from_pixbuf (av);
+				gtk_image_menu_item_set_image (GTK_IMAGE_MENU_ITEM (it), im);
+				g_object_unref (av);
 			}
+			gtk_image_menu_item_set_always_show_image (GTK_IMAGE_MENU_ITEM (it), TRUE);
+			g_signal_connect (G_OBJECT (it), "activate",
+							  G_CALLBACK (menu_open_card_cb), NULL);
+			gtk_menu_shell_append (GTK_MENU_SHELL (menu), it);
+			gtk_widget_show_all (it);
 
-			menu_quick_endsub ();
-			/* open the colourful profile card (avatar + info) */
-			menu_quick_item_with_callback (menu_open_card_cb, _("Profile Card"), menu, NULL);
-			menu_quick_item (0, 0, menu, XCMENU_SHADED, 0, 0);
+			menu_quick_item (0, 0, menu, XCMENU_SHADED, 0, 0);	/* separator */
+			nick_submenu = NULL;
 		}
 	}
 

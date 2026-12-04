@@ -876,11 +876,11 @@ xchat_init (void)
 			"NAME ENDSUB\n"			"CMD \n\n"\
 		"NAME ENDSUB\n"				"CMD \n\n",
 
-		_("_Open Dialog Window"), "gtk-go-up",
-		_("_Send a File" ELLIPSIS), "gtk-floppy",
-		_("_Add to Friends List" ELLIPSIS), "gtk-add",
-		_("_Ignore"), "gtk-stop",
-		_("O_perator Actions"),
+		_("Query"), "gtk-go-up",
+		_("Send File" ELLIPSIS), "gtk-floppy",
+		_("Add Friend" ELLIPSIS), "gtk-add",
+		_("Ignore"), "gtk-stop",
+		_("Operator"),
 
 		_("Give Ops"),
 		_("Take Ops"),

@@ -495,13 +495,13 @@ chan_set_pulse (chan *ch, int level)
 	if (level == 1)
 	{
 		if (!pulse_act)
-			pulse_act = cloudirc_pulse_icon (14, 1);
+			pulse_act = cloudirc_pulse_icon (10, 1);
 		pix = pulse_act;
 	}
 	else if (level >= 2)
 	{
 		if (!pulse_men)
-			pulse_men = cloudirc_pulse_icon (14, 2);
+			pulse_men = cloudirc_pulse_icon (10, 2);
 		pix = pulse_men;
 	}
 	gtk_tree_store_set (ch->cv->store, &ch->iter, COL_PULSE, pix, -1);
