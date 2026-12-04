@@ -35,7 +35,8 @@
 #include <io.h>
 #else
 #include <unistd.h>
-#define HEXCHAT_DIR "hexchat"
+#include <glib/gstdio.h>
+#define HEXCHAT_DIR "blackbug-irc"	/* Blackbug.IRC config dir (was "hexchat") */
 #endif
 
 #define DEF_FONT "Monospace 9"
@@ -302,6 +303,15 @@ get_xdir (void)
 	{
 #ifndef WIN32
 		xdir = g_build_filename (g_get_user_config_dir (), HEXCHAT_DIR, NULL);
+		/* Blackbug: one-time migration from the old ~/.config/hexchat dir so
+		 * existing lock, theme, logs and settings carry over seamlessly. */
+		if (!g_file_test (xdir, G_FILE_TEST_EXISTS))
+		{
+			char *old = g_build_filename (g_get_user_config_dir (), "hexchat", NULL);
+			if (g_file_test (old, G_FILE_TEST_IS_DIR))
+				g_rename (old, xdir);
+			g_free (old);
+		}
 #else
 		wchar_t* roaming_path_wide;
 		gchar* roaming_path;
