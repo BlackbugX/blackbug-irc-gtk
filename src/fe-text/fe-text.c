@@ -918,3 +918,4 @@ fe_get_default_font (void)
 {
 	return NULL;
 }
+void fe_whois_card (server *serv, struct whois_card_info *info){}	/* CloudIRC: text frontend has no card */

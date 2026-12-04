@@ -535,7 +535,17 @@ ssl_do_connect (server * serv)
 							 NULL, NULL, 0);
 
 			if (ERR_GET_REASON (err) == SSL_R_WRONG_VERSION_NUMBER)
-				PrintText (serv->server_session, _("Are you sure this is a SSL capable server and port?\n"));
+			{
+				/* CloudIRC: the overwhelmingly common cause is SSL enabled on a
+				 * plaintext port (e.g. 6667). Say so plainly and point at the fix
+				 * instead of leaving the raw OpenSSL string. */
+				char hint[256];
+				g_snprintf (hint, sizeof (hint),
+					_("CloudIRC: port %d looks like a plain (non-SSL) port, but SSL is on.\n"
+					  "Use the SSL port instead (usually 6697), or turn SSL off for this network.\n"),
+					serv->port);
+				PrintText (serv->server_session, hint);
+			}
 
 			server_cleanup (serv);
 

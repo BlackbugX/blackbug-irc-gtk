@@ -77,6 +77,13 @@ cloudirc_splash_show (void)
 	g_free (markup);
 	gtk_box_pack_start (GTK_BOX (box), quote, FALSE, FALSE, 0);
 
+	{
+		GtkWidget *credit = gtk_label_new (NULL);
+		gtk_label_set_markup (GTK_LABEL (credit),
+			"<span foreground='#5c6273' size='x-small'>a fork of HexChat</span>");
+		gtk_box_pack_start (GTK_BOX (box), credit, FALSE, FALSE, 0);
+	}
+
 	gtk_widget_show_all (win);
 
 	/* self-destruct after ~1.9s; tie the timeout's life to the window so an

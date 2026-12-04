@@ -191,4 +191,21 @@ void fe_tray_set_tooltip (const char *text);
 void fe_open_chan_list (server *serv, char *filter, int do_refresh);
 const char *fe_get_default_font (void);
 
+/* CloudIRC: WHOIS profile card. proto-irc collects a user-initiated whois into
+ * this struct and calls fe_whois_card() at end-of-whois (318). The GTK frontend
+ * pops a styled profile dialog; other frontends no-op. */
+struct whois_card_info
+{
+	char nick[64];
+	char user[128];
+	char host[256];
+	char realname[320];
+	char server[320];
+	char channels[640];
+	char account[128];
+	long idle;	/* seconds idle, or -1 */
+	long signon;	/* unix time, or 0 */
+};
+void fe_whois_card (server *serv, struct whois_card_info *info);
+
 #endif

@@ -1762,7 +1762,7 @@ menu_about (GtkWidget *wid, gpointer sess)
 	gtk_about_dialog_set_website (dialog, "https://blackbug.org");
 	gtk_about_dialog_set_website_label (dialog, "blackbug.org");
 	gtk_about_dialog_set_logo (dialog, pix_hexchat);
-	gtk_about_dialog_set_copyright (dialog, "CloudIRC \342\200\224 \302\251 Blackbug\nBased on HexChat: \302\251 1998-2010 Peter \305\275elezn\303\275, \302\251 2009-2014 Berke Viktor");
+	gtk_about_dialog_set_copyright (dialog, "CloudIRC \342\200\224 a fork of HexChat \302\251 Blackbug\nHexChat: \302\251 1998-2010 Peter \305\275elezn\303\275, \302\251 2009-2014 Berke Viktor");
 	gtk_about_dialog_set_comments (dialog, comment);
 
 	gtk_window_set_transient_for (GTK_WINDOW(dialog), GTK_WINDOW(parent_window));
