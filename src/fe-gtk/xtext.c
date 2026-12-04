@@ -3470,13 +3470,10 @@ gtk_xtext_render_line (GtkXText * xtext, textentry * ent, int line,
 			if (av)
 			{
 				int aw = gdk_pixbuf_get_width (av);
-				/* ent->indent already IS the nick's left edge (it's
-				 * buf->indent - nickwidth - space), so the avatar goes just
-				 * to the left of it and tracks the nick automatically. */
-				int ax = indent - aw - 3;
+				/* fixed left column (just after the timestamp) so every
+				 * avatar lines up in a straight vertical strip. */
+				int ax = xtext->stamp_width + 2;
 				int ay = y - xtext->font->ascent + (xtext->fontsize - aw) / 2;
-				if (ax < xtext->stamp_width + 1)
-					ax = xtext->stamp_width + 1;
 				gdk_draw_pixbuf (xtext->draw_buf, NULL, av, 0, 0, ax, ay,
 									  aw, aw, GDK_RGB_DITHER_NONE, 0, 0);
 				g_object_unref (av);
