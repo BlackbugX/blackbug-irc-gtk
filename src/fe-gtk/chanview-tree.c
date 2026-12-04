@@ -23,9 +23,13 @@ typedef struct
 {
 	GtkTreeView *tree;
 	GtkWidget *scrollw;	/* scrolledWindow */
+	GtkTreeViewColumn *xcol;	/* CloudIRC: per-row "x" close column */
 } treeview;
 
 #include <gdk/gdk.h>
+
+/* shared muted "x" glyph for every tree row's close button */
+static GdkPixbuf *cloudirc_tree_xpix = NULL;
 
 static void 	/* row-activated, when a row is double clicked */
 cv_tree_activated_cb (GtkTreeView *view, GtkTreePath *path,
@@ -58,14 +62,25 @@ cv_tree_click_cb (GtkTreeView *tree, GdkEventButton *event, chanview *cv)
 {
 	chan *ch;
 	GtkTreePath *path;
+	GtkTreeViewColumn *col = NULL;
 	GtkTreeIter iter;
 	int ret = FALSE;
 
-	if (gtk_tree_view_get_path_at_pos (tree, event->x, event->y, &path, 0, 0, 0))
+	if (gtk_tree_view_get_path_at_pos (tree, event->x, event->y, &path, &col, 0, 0))
 	{
 		if (gtk_tree_model_get_iter (GTK_TREE_MODEL (cv->store), &iter, path))
 		{
 			gtk_tree_model_get (GTK_TREE_MODEL (cv->store), &iter, COL_CHAN, &ch, -1);
+
+			/* click on the per-row "x" closes that channel/query */
+			if (col && col == ((treeview *)cv)->xcol &&
+				 event->type == GDK_BUTTON_PRESS && event->button == 1)
+			{
+				gtk_tree_path_free (path);
+				cv->cb_xbutton (cv, ch, ch->tag, ch->userdata);
+				return TRUE;
+			}
+
 			ret = cv->cb_contextmenu (cv, ch, ch->tag, ch->userdata, event);
 		}
 		gtk_tree_path_free (path);
@@ -156,7 +171,24 @@ cv_tree_init (chanview *cv)
 	gtk_cell_renderer_text_set_fixed_height_from_font (GTK_CELL_RENDERER_TEXT (renderer), 1);
 	gtk_tree_view_column_pack_start(col, renderer, TRUE);
 	gtk_tree_view_column_set_attributes (col, renderer, "text", COL_NAME, "attributes", COL_ATTR, NULL);
-	gtk_tree_view_append_column(GTK_TREE_VIEW(view), col);									
+	gtk_tree_view_column_set_expand (col, TRUE);	/* push the "x" to the right edge */
+	gtk_tree_view_append_column(GTK_TREE_VIEW(view), col);
+
+	/* CloudIRC: a per-row "x" close button column at the right edge */
+	{
+		GtkTreeViewColumn *xcol = gtk_tree_view_column_new ();
+		GtkCellRenderer *xrend = gtk_cell_renderer_pixbuf_new ();
+
+		if (!cloudirc_tree_xpix)
+			cloudirc_tree_xpix = cloudirc_close_icon (14);
+		g_object_set (G_OBJECT (xrend), "pixbuf", cloudirc_tree_xpix,
+						  "xpad", 3, "ypad", 0, NULL);
+		gtk_tree_view_column_pack_start (xcol, xrend, FALSE);
+		gtk_tree_view_column_set_sizing (xcol, GTK_TREE_VIEW_COLUMN_FIXED);
+		gtk_tree_view_column_set_fixed_width (xcol, 20);
+		gtk_tree_view_append_column (GTK_TREE_VIEW (view), xcol);
+		((treeview *)cv)->xcol = xcol;
+	}
 
 	g_signal_connect (G_OBJECT (gtk_tree_view_get_selection (GTK_TREE_VIEW (view))),
 							"changed", G_CALLBACK (cv_tree_sel_cb), cv);

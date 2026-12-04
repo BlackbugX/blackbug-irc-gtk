@@ -10,4 +10,11 @@
 /* Override the tree + userlist-status pixbuf globals with line icons. */
 void cloudirc_icons_apply (void);
 
+/* A small muted "×" close glyph at `px` pixels (caller owns the ref). */
+GdkPixbuf *cloudirc_close_icon (int px);
+
+/* A small activity "heartbeat" sparkline glyph (3 bars) at `px`, tinted
+ * `level` 0=idle(grey) 1=activity(blue) 2=mention(red). Caller owns the ref. */
+GdkPixbuf *cloudirc_pulse_icon (int px, int level);
+
 #endif

@@ -225,6 +225,60 @@ ladybug_icon (int px)
 	return pb;
 }
 
+/* a small muted "×" for per-row close buttons on the channel tree */
+GdkPixbuf *
+cloudirc_close_icon (int px)
+{
+	cairo_surface_t *s = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, px, px);
+	cairo_t *cr = cairo_create (s);
+	double lo = px * 0.30, hi = px * 0.70;
+	GdkPixbuf *pb;
+
+	cairo_set_line_width (cr, px * 0.11);
+	cairo_set_line_cap (cr, CAIRO_LINE_CAP_ROUND);
+	cairo_set_source_rgba (cr, 0.55, 0.58, 0.66, 0.85);	/* muted grey */
+	cairo_move_to (cr, lo, lo); cairo_line_to (cr, hi, hi);
+	cairo_move_to (cr, hi, lo); cairo_line_to (cr, lo, hi);
+	cairo_stroke (cr);
+	cairo_destroy (cr);
+
+	pb = surface_to_pixbuf (s);
+	cairo_surface_destroy (s);
+	return pb;
+}
+
+/* a 3-bar "heartbeat" sparkline for per-channel activity */
+GdkPixbuf *
+cloudirc_pulse_icon (int px, int level)
+{
+	cairo_surface_t *s = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, px, px);
+	cairo_t *cr = cairo_create (s);
+	GdkPixbuf *pb;
+	double r = 0.5, g = 0.55, b = 0.62;			/* idle grey */
+	static const double h[3] = { 0.34, 0.62, 0.46 };	/* bar heights */
+	int i;
+
+	if (level == 1) { r = 0.49; g = 0.83; b = 0.99; }	/* activity: soft blue */
+	else if (level >= 2) { r = 0.95; g = 0.26; b = 0.33; }	/* mention: red */
+
+	cairo_set_source_rgb (cr, r, g, b);
+	cairo_set_line_width (cr, px * 0.12);
+	cairo_set_line_cap (cr, CAIRO_LINE_CAP_ROUND);
+	for (i = 0; i < 3; i++)
+	{
+		double x = (0.28 + i * 0.22) * px;
+		double bh = h[i] * px;
+		cairo_move_to (cr, x, (px + bh) / 2.0);
+		cairo_line_to (cr, x, (px - bh) / 2.0);
+		cairo_stroke (cr);
+	}
+	cairo_destroy (cr);
+
+	pb = surface_to_pixbuf (s);
+	cairo_surface_destroy (s);
+	return pb;
+}
+
 static void
 replace (GdkPixbuf **slot, GdkPixbuf *new_pix)
 {

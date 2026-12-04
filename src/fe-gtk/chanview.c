@@ -27,6 +27,7 @@
 #include "fe-gtk.h"
 #include "maingui.h"
 #include "gtkutil.h"
+#include "cloudirc-icons.h"
 #include "chanview.h"
 
 /* treeStore columns */
