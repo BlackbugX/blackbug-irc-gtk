@@ -495,9 +495,7 @@ process_numeric (session * sess, int n,
 	{
 	case 1:
 		inbound_login_start (sess, word[3], word[1], tags_data);
-		/* Blackbug: the server registered us — fade the startup splash now that
-		 * a connection is live and ready (Neo's "loading -> boom" handoff) */
-		fe_splash_dismiss ();
+		/* (the startup splash is advanced via fe_server_event CONNECT/LOGGEDIN) */
 		/* if network is PTnet then you must get your IP address
 			from "001" server message */
 		if ((strncmp(word[7], "PTnet", 5) == 0) &&

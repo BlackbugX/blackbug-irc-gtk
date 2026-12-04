@@ -17,4 +17,10 @@ void cloudirc_theme_apply (int idx);
 /* apply the saved theme at startup (no-op if none chosen yet) */
 void cloudirc_theme_load_saved (void);
 
+/* the active theme's key colours as 0xRRGGBB (for the lock/splash cards to
+ * follow the theme). Defaults to Midnight when no theme has been chosen. Any
+ * out pointer may be NULL. */
+void cloudirc_theme_current (unsigned int *bg, unsigned int *fg,
+							 unsigned int *accent, unsigned int *dim);
+
 #endif

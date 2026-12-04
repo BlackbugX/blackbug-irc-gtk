@@ -24,6 +24,7 @@
 #include "pixmaps.h"
 #include "cloudirc-splash.h"
 #include "cloudirc-icons.h"
+#include "cloudirc-themes.h"
 #include "../common/cfgfiles.h"
 
 /* ---- splash quote pool (ladybug voice; one line each) -------------------- */
@@ -216,8 +217,60 @@ rounded_rect (cairo_t *cr, double x, double y, double w, double h, double r)
 	cairo_close_path (cr);
 }
 
-/* paint a deep-indigo→black gradient with a soft blue glow, clipped to a
- * rounded rectangle so the card has soft corners (no sharp window edges) */
+/* The lock + splash cards follow the ACTIVE theme: the gradient is derived from
+ * the theme background, text from the theme foreground, and the glow/accents
+ * from the theme accent. Computed once per card via card_theme_init(). */
+static struct
+{
+	double g0[3], g1[3];	/* gradient stops (top, bottom) */
+	double glow[3];			/* accent glow rgb */
+	double border;			/* border alpha (light vs dark) */
+	char txt[8], dim[8], acc[8], entry_base[8], entry_txt[8];
+	gboolean light;
+} CT;
+
+static void
+hx (char *out, unsigned int c)
+{
+	g_snprintf (out, 8, "#%06x", c & 0xffffffu);
+}
+
+static void
+card_theme_init (void)
+{
+	unsigned int bg = 0x14161c, fg = 0xeef0f6, acc = 0x7dd3fc, dim = 0x8b93a7;
+	double r, g, b, lum;
+
+	cloudirc_theme_current (&bg, &fg, &acc, &dim);
+	r = ((bg >> 16) & 0xff) / 255.0;
+	g = ((bg >> 8) & 0xff) / 255.0;
+	b = (bg & 0xff) / 255.0;
+	lum = 0.299 * r + 0.587 * g + 0.114 * b;
+	CT.light = (lum >= 0.5);
+
+	/* gentle vertical gradient around the theme background */
+	CT.g0[0] = CLAMP (r + 0.06, 0, 1); CT.g0[1] = CLAMP (g + 0.06, 0, 1); CT.g0[2] = CLAMP (b + 0.08, 0, 1);
+	CT.g1[0] = CLAMP (r - 0.06, 0, 1); CT.g1[1] = CLAMP (g - 0.06, 0, 1); CT.g1[2] = CLAMP (b - 0.05, 0, 1);
+	CT.glow[0] = ((acc >> 16) & 0xff) / 255.0;
+	CT.glow[1] = ((acc >> 8) & 0xff) / 255.0;
+	CT.glow[2] = (acc & 0xff) / 255.0;
+	CT.border = CT.light ? 0.14 : 0.08;
+
+	hx (CT.txt, fg);
+	hx (CT.dim, dim);
+	hx (CT.acc, acc);
+	/* entry: a subtly lighter/darker shade of the bg so it reads as a field */
+	hx (CT.entry_base, CT.light
+		? (((unsigned)(CLAMP (r - 0.05, 0, 1) * 255) << 16)
+		 | ((unsigned)(CLAMP (g - 0.05, 0, 1) * 255) << 8)
+		 |  (unsigned)(CLAMP (b - 0.05, 0, 1) * 255))
+		: (((unsigned)(CLAMP (r + 0.07, 0, 1) * 255) << 16)
+		 | ((unsigned)(CLAMP (g + 0.07, 0, 1) * 255) << 8)
+		 |  (unsigned)(CLAMP (b + 0.07, 0, 1) * 255)));
+	hx (CT.entry_txt, fg);
+}
+
+/* paint the theme-derived gradient + accent glow, clipped to a rounded rect */
 static gboolean
 card_expose (GtkWidget *w, GdkEventExpose *e, gpointer d)
 {
@@ -230,15 +283,15 @@ card_expose (GtkWidget *w, GdkEventExpose *e, gpointer d)
 	cairo_clip_preserve (cr);
 
 	g = cairo_pattern_create_linear (0, 0, 0, H);
-	cairo_pattern_add_color_stop_rgb (g, 0.0, 0.102, 0.075, 0.180);	/* indigo */
-	cairo_pattern_add_color_stop_rgb (g, 1.0, 0.055, 0.060, 0.082);	/* near-black */
+	cairo_pattern_add_color_stop_rgb (g, 0.0, CT.g0[0], CT.g0[1], CT.g0[2]);
+	cairo_pattern_add_color_stop_rgb (g, 1.0, CT.g1[0], CT.g1[1], CT.g1[2]);
 	cairo_set_source (cr, g);
 	cairo_fill_preserve (cr);
 	cairo_pattern_destroy (g);
 
 	g = cairo_pattern_create_radial (W * 0.5, H * 0.22, 0,
 									  W * 0.5, H * 0.22, W * 0.6);
-	cairo_pattern_add_color_stop_rgba (g, 0.0, 0.49, 0.83, 0.99, 0.13);	/* glow */
+	cairo_pattern_add_color_stop_rgba (g, 0.0, CT.glow[0], CT.glow[1], CT.glow[2], 0.16);
 	cairo_pattern_add_color_stop_rgba (g, 1.0, 0.0, 0.0, 0.0, 0.0);
 	cairo_set_source (cr, g);
 	cairo_fill_preserve (cr);
@@ -246,7 +299,10 @@ card_expose (GtkWidget *w, GdkEventExpose *e, gpointer d)
 
 	/* hairline border for a crisp, clean edge */
 	cairo_set_line_width (cr, 1.0);
-	cairo_set_source_rgba (cr, 1, 1, 1, 0.08);
+	if (CT.light)
+		cairo_set_source_rgba (cr, 0, 0, 0, CT.border);
+	else
+		cairo_set_source_rgba (cr, 1, 1, 1, CT.border);
 	cairo_stroke (cr);
 
 	cairo_destroy (cr);
@@ -287,12 +343,25 @@ make_label (const char *markup)
 	return l;
 }
 
+/* a centered label in `color` with Pango `attrs` (e.g. "size='large' weight='bold'") */
+static GtkWidget *
+lbl_fmt (const char *color, const char *attrs, const char *text)
+{
+	GtkWidget *l = gtk_label_new (NULL);
+	char *m = g_markup_printf_escaped ("<span foreground='%s' %s>%s</span>",
+									   color, attrs, text);
+	gtk_label_set_markup (GTK_LABEL (l), m);
+	g_free (m);
+	gtk_label_set_justify (GTK_LABEL (l), GTK_JUSTIFY_CENTER);
+	return l;
+}
+
 static void
 style_entry (GtkWidget *e)
 {
 	GdkColor base, text;
-	gdk_color_parse ("#20232d", &base);
-	gdk_color_parse ("#eaecf2", &text);
+	gdk_color_parse (CT.entry_base, &base);
+	gdk_color_parse (CT.entry_txt, &text);
 	gtk_widget_modify_base (e, GTK_STATE_NORMAL, &base);
 	gtk_widget_modify_text (e, GTK_STATE_NORMAL, &text);
 	gtk_entry_set_alignment (GTK_ENTRY (e), 0.5);
@@ -301,11 +370,10 @@ style_entry (GtkWidget *e)
 static void
 style_primary (GtkWidget *b)
 {
-	GdkColor bg, prelight;
-	gdk_color_parse ("#3f6fd1", &bg);		/* accent */
-	gdk_color_parse ("#4f80e6", &prelight);
+	GdkColor bg;
+	gdk_color_parse (CT.acc, &bg);			/* theme accent */
 	gtk_widget_modify_bg (b, GTK_STATE_NORMAL, &bg);
-	gtk_widget_modify_bg (b, GTK_STATE_PRELIGHT, &prelight);
+	gtk_widget_modify_bg (b, GTK_STATE_PRELIGHT, &bg);
 }
 
 static void resp_go      (GtkWidget *w, gpointer d) { gtk_dialog_response (GTK_DIALOG (d), RESP_GO); }
@@ -332,6 +400,8 @@ cloudirc_lock_gate (void)
 	gboolean setup;
 	char *saved_user;
 	char *markup;
+
+	card_theme_init ();	/* follow the active theme's colours */
 
 restart:
 	setup = !lock_has_credentials ();
@@ -367,35 +437,29 @@ restart:
 		gtk_box_pack_start (GTK_BOX (box), img, FALSE, FALSE, 2);
 	}
 
-	title = make_label (
-		"<span foreground='#eef0f6' size='xx-large' weight='bold'>Blackbug.IRC</span>");
+	title = lbl_fmt (CT.txt, "size='xx-large' weight='bold'", "Blackbug.IRC");
 	gtk_box_pack_start (GTK_BOX (box), title, FALSE, FALSE, 0);
 
-	wm = make_label (
-		"<span foreground='#8b93a7' size='small'>"
-		"\320\262\342\204\223\316\261\302\242\320\272\320\262\317\205g.org \360\237\220\236</span>");
+	wm = lbl_fmt (CT.dim, "size='small'",
+		"\320\262\342\204\223\316\261\302\242\320\272\320\262\317\205g.org \360\237\220\236");
 	gtk_box_pack_start (GTK_BOX (box), wm, FALSE, FALSE, 0);
 
-	markup = g_markup_printf_escaped (
-		"<span foreground='#7f8698' style='italic' size='small'>%s</span>",
-		random_quote ());
-	quote = make_label (markup);
-	g_free (markup);
+	quote = lbl_fmt (CT.dim, "style='italic' size='small'", random_quote ());
 	gtk_box_pack_start (GTK_BOX (box), quote, FALSE, FALSE, 4);
 
 	/* welcome / subtitle */
 	if (setup)
 	{
-		GtkWidget *sub = make_label (
-			"<span foreground='#c7ccd8' size='medium'>Create your profile to lock the app</span>");
+		GtkWidget *sub = lbl_fmt (CT.txt, "size='medium'",
+			"Create your profile to lock the app");
 		gtk_box_pack_start (GTK_BOX (box), sub, FALSE, FALSE, 2);
 	}
 	else
 	{
 		GtkWidget *sub;
 		markup = g_markup_printf_escaped (
-			"<span foreground='#c7ccd8' size='medium'>Welcome back, "
-			"<b>%s</b></span>", saved_user ? saved_user : "friend");
+			"<span foreground='%s' size='medium'>Welcome back, <b>%s</b></span>",
+			CT.txt, saved_user ? saved_user : "friend");
 		sub = make_label (markup);
 		g_free (markup);
 		gtk_box_pack_start (GTK_BOX (box), sub, FALSE, FALSE, 2);
@@ -541,19 +605,26 @@ typedef struct
 /* The live startup splash, so a server-connected event can fade it early. */
 static GtkWidget *g_live_splash = NULL;
 
+/* Steps tied to REAL startup milestones:
+ *   0 vault unlocked        — true by the time the splash shows
+ *   1 preferences & themes  — loaded in fe_init before the splash
+ *   2 connected to server   — FE_SE_CONNECT (TCP up)
+ *   3 logged in / ready     — FE_SE_LOGGEDIN (registered) -> finish */
 static const char *const splash_step_label[SPLASH_STEPS] = {
-	"Unlocking your vault",
-	"Loading preferences & themes",
-	"Warming up the nicklist",
-	"Connecting to IRC",
+	"Unlocked your vault",
+	"Loaded preferences & themes",
+	"Connecting to server",
+	"Logging in",
 };
 
 static void
 splash_set_check (GtkWidget *l, gboolean done)
 {
-	gtk_label_set_markup (GTK_LABEL (l), done
-		? "<span foreground='#86efac' weight='bold'>\342\234\224</span>"	/* green ✔ */
-		: "<span foreground='#4a5061'>\342\227\213</span>");				/* dim ○ */
+	char *m = g_markup_printf_escaped (done
+		? "<span foreground='#4ade80' weight='bold'>\342\234\224</span>"	/* green ✔ */
+		: "<span foreground='%s'>\342\227\213</span>", CT.dim);			/* themed ○ */
+	gtk_label_set_markup (GTK_LABEL (l), m);
+	g_free (m);
 }
 
 static gboolean
@@ -572,21 +643,21 @@ splash_forget_cb (gpointer data, GObject *gone)
 		g_live_splash = NULL;
 }
 
-/* tick the cosmetic steps green, one every ~450ms (the "ok… ok… ok…" beat) */
-static gboolean
-splash_cosmetic_tick (gpointer win)
+/* Mark a real milestone step green (and everything before it), from the
+ * connect events. Safe to call when there's no live splash. */
+void
+cloudirc_splash_step (int step)
 {
 	SplashState *st;
+	int i;
 
-	if (!GTK_IS_WIDGET (win))
-		return G_SOURCE_REMOVE;
-	st = g_object_get_data (G_OBJECT (win), "splash-state");
-	if (!st || st->cosmetic >= SPLASH_STEPS - 1)	/* leave the connect step */
-		return G_SOURCE_REMOVE;
-
-	splash_set_check (st->check[st->cosmetic], TRUE);
-	st->cosmetic++;
-	return G_SOURCE_CONTINUE;
+	if (!g_live_splash || step < 0 || step >= SPLASH_STEPS)
+		return;
+	st = g_object_get_data (G_OBJECT (g_live_splash), "splash-state");
+	if (!st)
+		return;
+	for (i = 0; i <= step; i++)
+		splash_set_check (st->check[i], TRUE);
 }
 
 /* Called when a server registers: tick every step green, flip to "Ready",
@@ -611,7 +682,7 @@ cloudirc_splash_dismiss (void)
 	if (st->ready)
 	{
 		gtk_label_set_markup (GTK_LABEL (st->ready),
-			"<span foreground='#86efac' weight='bold'>\342\234\224 Ready</span>");
+			"<span foreground='#4ade80' weight='bold'>\342\234\224 Ready</span>");
 		gtk_widget_show (st->ready);
 	}
 
@@ -629,7 +700,7 @@ splash_safety_cb (gpointer win)
 	return G_SOURCE_REMOVE;
 }
 
-/* full-bleed dark gradient for the whole-screen splash */
+/* full-bleed, theme-derived gradient for the whole-screen splash */
 static gboolean
 splash_bg_expose (GtkWidget *w, GdkEventExpose *e, gpointer d)
 {
@@ -638,15 +709,15 @@ splash_bg_expose (GtkWidget *w, GdkEventExpose *e, gpointer d)
 	cairo_pattern_t *g;
 
 	g = cairo_pattern_create_linear (0, 0, 0, H);
-	cairo_pattern_add_color_stop_rgb (g, 0.0, 0.085, 0.065, 0.150);
-	cairo_pattern_add_color_stop_rgb (g, 1.0, 0.043, 0.047, 0.066);
+	cairo_pattern_add_color_stop_rgb (g, 0.0, CT.g0[0], CT.g0[1], CT.g0[2]);
+	cairo_pattern_add_color_stop_rgb (g, 1.0, CT.g1[0], CT.g1[1], CT.g1[2]);
 	cairo_set_source (cr, g);
 	cairo_paint (cr);
 	cairo_pattern_destroy (g);
 
 	g = cairo_pattern_create_radial (W * 0.5, H * 0.40, 0,
 									 W * 0.5, H * 0.40, H * 0.6);
-	cairo_pattern_add_color_stop_rgba (g, 0.0, 0.49, 0.83, 0.99, 0.10);
+	cairo_pattern_add_color_stop_rgba (g, 0.0, CT.glow[0], CT.glow[1], CT.glow[2], 0.12);
 	cairo_pattern_add_color_stop_rgba (g, 1.0, 0, 0, 0, 0);
 	cairo_set_source (cr, g);
 	cairo_paint (cr);
@@ -662,10 +733,10 @@ cloudirc_splash_show (void)
 	GtkWidget *win, *bg, *outer, *box, *img, *title, *wm, *quote, *steps;
 	SplashState *st;
 	GdkPixbuf *logo;
-	char *markup;
 	int i;
 
 	st = g_new0 (SplashState, 1);
+	card_theme_init ();	/* follow the active theme's colours */
 
 	/* full-screen so it genuinely covers the main window until we're ready */
 	win = gtk_window_new (GTK_WINDOW_POPUP);
@@ -697,22 +768,17 @@ cloudirc_splash_show (void)
 		g_object_unref (logo);
 	gtk_box_pack_start (GTK_BOX (box), img, FALSE, FALSE, 2);
 
-	title = make_label (
-		"<span foreground='#eef0f6' size='xx-large' weight='bold'>Blackbug.IRC</span>");
+	title = lbl_fmt (CT.txt, "size='xx-large' weight='bold'", "Blackbug.IRC");
 	gtk_box_pack_start (GTK_BOX (box), title, FALSE, FALSE, 0);
 
-	wm = make_label (
-		"<span foreground='#8b93a7' size='small'>"
-		"\320\262\342\204\223\316\261\302\242\320\272\320\262\317\205g.org \360\237\220\236</span>");
+	wm = lbl_fmt (CT.dim, "size='small'",
+		"\320\262\342\204\223\316\261\302\242\320\272\320\262\317\205g.org \360\237\220\236");
 	gtk_box_pack_start (GTK_BOX (box), wm, FALSE, FALSE, 0);
 
-	markup = g_markup_printf_escaped (
-		"<span foreground='#7f8698' style='italic' size='small'>%s</span>", random_quote ());
-	quote = make_label (markup);
-	g_free (markup);
+	quote = lbl_fmt (CT.dim, "style='italic' size='small'", random_quote ());
 	gtk_box_pack_start (GTK_BOX (box), quote, FALSE, FALSE, 6);
 
-	/* the loading steps — each ticks green ("ok… ok… ok…" then all green) */
+	/* the loading steps — tick green as real milestones complete */
 	steps = gtk_vbox_new (FALSE, 4);
 	gtk_box_pack_start (GTK_BOX (box), steps, FALSE, FALSE, 4);
 	for (i = 0; i < SPLASH_STEPS; i++)
@@ -725,11 +791,7 @@ cloudirc_splash_show (void)
 		gtk_widget_set_size_request (chk, 16, -1);
 		st->check[i] = chk;
 
-		markup = g_markup_printf_escaped (
-			"<span foreground='#aab0c0' size='small'>%s</span>", splash_step_label[i]);
-		lbl = gtk_label_new (NULL);
-		gtk_label_set_markup (GTK_LABEL (lbl), markup);
-		g_free (markup);
+		lbl = lbl_fmt (CT.txt, "size='small'", splash_step_label[i]);
 		gtk_misc_set_alignment (GTK_MISC (lbl), 0.0, 0.5);
 
 		gtk_box_pack_start (GTK_BOX (row), chk, FALSE, FALSE, 0);
@@ -746,7 +808,7 @@ cloudirc_splash_show (void)
 		gtk_spinner_start (GTK_SPINNER (st->spin));
 		gtk_box_pack_start (GTK_BOX (frow), st->spin, FALSE, FALSE, 0);
 		st->ready = make_label (
-			"<span foreground='#86efac' weight='bold'>\342\234\224 Ready</span>");
+			"<span foreground='#4ade80' weight='bold'>\342\234\224 Ready</span>");
 		gtk_box_pack_start (GTK_BOX (frow), st->ready, FALSE, FALSE, 0);
 		gtk_container_add (GTK_CONTAINER (align), frow);
 		gtk_box_pack_start (GTK_BOX (box), align, FALSE, FALSE, 6);
@@ -759,9 +821,9 @@ cloudirc_splash_show (void)
 	gtk_widget_show_all (win);
 	gtk_widget_hide (st->ready);	/* shown only when all green */
 
-	/* cosmetic "ok… ok… ok…" ticks; the final step waits for the real connect */
-	g_timeout_add_full (G_PRIORITY_DEFAULT, 450, splash_cosmetic_tick,
-						g_object_ref (win), g_object_unref);
+	/* steps 0 & 1 are already true by the time the splash shows */
+	splash_set_check (st->check[0], TRUE);
+	splash_set_check (st->check[1], TRUE);
 
 	/* safety: if no server registers, go all-green and reveal anyway */
 	g_timeout_add_full (G_PRIORITY_DEFAULT, 9000, splash_safety_cb,

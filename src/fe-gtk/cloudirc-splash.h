@@ -16,6 +16,9 @@ void cloudirc_lock_gate (void);
 /* The username of the unlocked session ("" until the gate has run). */
 const char *cloudirc_lock_username (void);
 
+/* Mark a real startup milestone step green (0..N-1). */
+void cloudirc_splash_step (int step);
+
 /* Fade the startup splash early (a server finished connecting). */
 void cloudirc_splash_dismiss (void);
 

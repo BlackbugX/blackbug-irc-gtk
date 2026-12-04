@@ -1207,6 +1207,12 @@ fe_server_event (server *serv, int type, int arg)
 	GSList *list = sess_list;
 	session *sess;
 
+	/* Blackbug: advance the startup splash on real connection milestones */
+	if (type == FE_SE_CONNECT)
+		cloudirc_splash_step (2);		/* connected to server */
+	else if (type == FE_SE_LOGGEDIN)
+		cloudirc_splash_dismiss ();		/* registered -> all green, reveal */
+
 	while (list)
 	{
 		sess = list->data;

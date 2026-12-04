@@ -50,6 +50,38 @@ set_col (int idx, guint32 rgb)
 	colors[idx].blue  = C8 (rgb & 0xff);
 }
 
+/* the saved theme index, or 0 (Midnight) if none chosen */
+static int
+cloudirc_theme_saved_idx (void)
+{
+	int fh = hexchat_open_file ("cloudirc-theme.conf", O_RDONLY, 0, 0);
+	char buf[16];
+	int n, idx;
+
+	if (fh == -1)
+		return 0;
+	n = read (fh, buf, sizeof (buf) - 1);
+	close (fh);
+	if (n <= 0)
+		return 0;
+	buf[n] = 0;
+	idx = atoi (buf);
+	if (idx < 0 || idx >= CLOUDIRC_THEME_COUNT)
+		return 0;
+	return idx;
+}
+
+void
+cloudirc_theme_current (unsigned int *bg, unsigned int *fg,
+						unsigned int *accent, unsigned int *dim)
+{
+	const CloudIRCTheme *t = &themes[cloudirc_theme_saved_idx ()];
+	if (bg)     *bg = t->bg;
+	if (fg)     *fg = t->fg;
+	if (accent) *accent = t->hilight;
+	if (dim)    *dim = t->newdata;
+}
+
 const char *
 cloudirc_theme_name (int idx)
 {
