@@ -328,6 +328,12 @@ fe_init (void)
 	prefs.hex_input_beep_hilight = 1;
 	prefs.hex_input_flash_hilight = 1;
 	prefs.hex_input_tray_hilight = 1;
+	/* always-on feel: live in the tray — minimise & close hide to tray, and a
+	 * confirm-on-quit guards an accidental real exit. */
+	prefs.hex_gui_tray = 1;
+	prefs.hex_gui_tray_minimize = 1;
+	prefs.hex_gui_tray_close = 1;
+	prefs.hex_gui_quit_dialog = 1;
 
 	/* Blackbug.IRC: flat, frameless, thin scrollbars (web-like) */
 	gtk_rc_parse_string (
