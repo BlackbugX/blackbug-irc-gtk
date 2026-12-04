@@ -3363,18 +3363,15 @@ gtk_xtext_render_stamp (GtkXText * xtext, textentry * ent,
  * cached). Never triggers a fetch, so it's safe in the render path.
  *
  * Fills `nick_out` with the cleaned author nick (brackets / mode prefix /
- * whitespace stripped) and `*left_w` with the rendered width of the whole left
- * (nick) region so the caller can place the avatar right beside the nick.
- * Returns the avatar pixbuf (caller unrefs) or NULL. */
+ * whitespace stripped). Returns the avatar pixbuf (caller unrefs) or NULL. */
 static GdkPixbuf *
 cloudirc_line_avatar (GtkXText *xtext, textentry *ent, int size,
-					  char *nick_out, int nick_out_sz, int *left_w)
+					  char *nick_out, int nick_out_sz)
 {
 	unsigned char tmp[256];
 	int nl;
 	char *p, *e;
 
-	*left_w = 0;
 	if (nick_out_sz > 0)
 		nick_out[0] = 0;
 	if (!ent || ent->left_len <= 0)
@@ -3386,9 +3383,6 @@ cloudirc_line_avatar (GtkXText *xtext, textentry *ent, int size,
 	if (nl <= 0 || nl >= (int) sizeof (tmp))
 		return NULL;
 	tmp[nl] = 0;
-
-	/* rendered width of the whole visible left region (incl. <> brackets) */
-	*left_w = gtk_xtext_text_width (xtext, tmp, nl);
 
 	/* clean the nick: drop leading spaces, a '<' bracket and a mode prefix,
 	 * and any trailing '>' / spaces */
@@ -3471,14 +3465,15 @@ gtk_xtext_render_line (GtkXText * xtext, textentry * ent, int line,
 		{
 			int asz = CLAMP (xtext->fontsize - 2, 10, 16);
 			char nbuf[128];
-			int left_w = 0;
 			GdkPixbuf *av = cloudirc_line_avatar (xtext, ent, asz, nbuf,
-												  sizeof nbuf, &left_w);
+												  sizeof nbuf);
 			if (av)
 			{
 				int aw = gdk_pixbuf_get_width (av);
-				int nick_left = indent - left_w;	/* nick is right-aligned to indent */
-				int ax = nick_left - aw - 3;		/* sit just left of the nick */
+				/* ent->indent already IS the nick's left edge (it's
+				 * buf->indent - nickwidth - space), so the avatar goes just
+				 * to the left of it and tracks the nick automatically. */
+				int ax = indent - aw - 3;
 				int ay = y - xtext->font->ascent + (xtext->fontsize - aw) / 2;
 				if (ax < xtext->stamp_width + 1)
 					ax = xtext->stamp_width + 1;
