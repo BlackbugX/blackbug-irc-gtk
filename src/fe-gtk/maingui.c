@@ -233,6 +233,11 @@ fe_set_tab_color (struct session *sess, tabcolor col)
 
 			break;
 		}
+		/* CloudIRC: mirror the activity state as a heartbeat glyph on the row.
+		 * mention = red pulse, any new text = blue pulse, otherwise idle. */
+		chan_set_pulse (sess->res->tab,
+			(sess->tab_state & TAB_STATE_NEW_HILIGHT) ? 2 :
+			(sess->tab_state & (TAB_STATE_NEW_MSG | TAB_STATE_NEW_DATA)) ? 1 : 0);
 		lastact_update (sess);
 		sess->last_tab_state = sess->tab_state; /* For plugins handling future prints */
 	}

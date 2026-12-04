@@ -174,6 +174,19 @@ cv_tree_init (chanview *cv)
 	gtk_tree_view_column_set_expand (col, TRUE);	/* push the "x" to the right edge */
 	gtk_tree_view_append_column(GTK_TREE_VIEW(view), col);
 
+	/* CloudIRC: activity heartbeat column (pulse glyph, no message counts) */
+	{
+		GtkTreeViewColumn *pcol = gtk_tree_view_column_new ();
+		GtkCellRenderer *prend = gtk_cell_renderer_pixbuf_new ();
+
+		g_object_set (G_OBJECT (prend), "xpad", 1, "ypad", 0, NULL);
+		gtk_tree_view_column_pack_start (pcol, prend, FALSE);
+		gtk_tree_view_column_set_attributes (pcol, prend, "pixbuf", COL_PULSE, NULL);
+		gtk_tree_view_column_set_sizing (pcol, GTK_TREE_VIEW_COLUMN_FIXED);
+		gtk_tree_view_column_set_fixed_width (pcol, 18);
+		gtk_tree_view_append_column (GTK_TREE_VIEW (view), pcol);
+	}
+
 	/* CloudIRC: a per-row "x" close button column at the right edge */
 	{
 		GtkTreeViewColumn *xcol = gtk_tree_view_column_new ();

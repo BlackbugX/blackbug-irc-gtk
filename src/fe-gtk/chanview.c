@@ -35,6 +35,7 @@
 #define COL_CHAN 1		/* (chan *) */
 #define COL_ATTR 2		/* (PangoAttrList *) */
 #define COL_PIXBUF 3		/* (GdkPixbuf *) */
+#define COL_PULSE 4		/* (GdkPixbuf *) CloudIRC activity heartbeat */
 
 struct _chanview
 {
@@ -268,8 +269,9 @@ chanview_new (int type, int trunc_len, gboolean sort, gboolean use_icons,
 	chanview *cv;
 
 	cv = g_new0 (chanview, 1);
-	cv->store = gtk_tree_store_new (4, G_TYPE_STRING, G_TYPE_POINTER,
-											  PANGO_TYPE_ATTR_LIST, GDK_TYPE_PIXBUF);
+	cv->store = gtk_tree_store_new (5, G_TYPE_STRING, G_TYPE_POINTER,
+											  PANGO_TYPE_ATTR_LIST, GDK_TYPE_PIXBUF,
+											  GDK_TYPE_PIXBUF);
 	cv->style = style;
 	cv->box = gtk_hbox_new (0, 0);
 	cv->trunc_len = trunc_len;
@@ -476,8 +478,33 @@ chan_move_family (chan *ch, int delta)
 void
 chan_set_color (chan *ch, PangoAttrList *list)
 {
-	gtk_tree_store_set (ch->cv->store, &ch->iter, COL_ATTR, list, -1);	
+	gtk_tree_store_set (ch->cv->store, &ch->iter, COL_ATTR, list, -1);
 	ch->cv->func_set_color (ch, list);
+}
+
+/* CloudIRC: show a per-row activity heartbeat.
+ * level 0 = idle (no glyph), 1 = activity (blue), 2 = mention (red). */
+void
+chan_set_pulse (chan *ch, int level)
+{
+	static GdkPixbuf *pulse_act = NULL, *pulse_men = NULL;
+	GdkPixbuf *pix = NULL;
+
+	if (!ch)
+		return;
+	if (level == 1)
+	{
+		if (!pulse_act)
+			pulse_act = cloudirc_pulse_icon (14, 1);
+		pix = pulse_act;
+	}
+	else if (level >= 2)
+	{
+		if (!pulse_men)
+			pulse_men = cloudirc_pulse_icon (14, 2);
+		pix = pulse_men;
+	}
+	gtk_tree_store_set (ch->cv->store, &ch->iter, COL_PULSE, pix, -1);
 }
 
 void
