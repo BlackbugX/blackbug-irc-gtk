@@ -2081,6 +2081,45 @@ setup_apply_to_sess (session_gui *gui)
 	sexy_spell_entry_set_parse_attributes ((SexySpellEntry *)gui->input_box, prefs.hex_gui_input_attr);
 }
 
+/* CloudIRC: a theme preset has just written new RGBs into colors[]. Allocate
+ * those colors in the colormap and push the whole palette to every open window
+ * (xtext, input boxes, userlist) — the live-apply path a theme switch needs,
+ * without setup_apply_real's dcc/log/timer side effects. */
+void
+cloudirc_apply_colors (void)
+{
+	GSList *list;
+	session *sess;
+	int done_main = FALSE;
+
+	if (parent_window)
+	{
+		GdkColormap *cmap = gtk_widget_get_colormap (parent_window);
+		int i;
+		for (i = MAX_COL; i >= 0; i--)
+			gdk_colormap_alloc_color (cmap, &colors[i], FALSE, TRUE);
+	}
+
+	input_style = create_input_style (input_style);
+
+	for (list = sess_list; list; list = list->next)
+	{
+		sess = list->data;
+		if (sess->gui->is_tab)
+		{
+			if (!done_main)
+			{
+				done_main = TRUE;
+				setup_apply_to_sess (sess->gui);
+			}
+		}
+		else
+			setup_apply_to_sess (sess->gui);
+	}
+
+	mg_apply_setup ();
+}
+
 static void
 unslash (char *dir)
 {

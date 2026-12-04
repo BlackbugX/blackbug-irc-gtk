@@ -2,6 +2,8 @@ hexchat_gtk_sources = [
   'ascii.c',
   'banlist.c',
   'chanlist.c',
+  'cloudirc-splash.c',
+  'cloudirc-themes.c',
   'chanview.c',
   'custom-list.c',
   'dccgui.c',
@@ -80,7 +82,7 @@ if host_machine.system() == 'windows'
   hexchat_gtk_ldflags += '-Wl,-e,mainCRTStartup'
 endif
 
-executable('hexchat',
+executable('cloudirc',
   sources:  resources + hexchat_gtk_sources,
   dependencies: hexchat_gtk_deps,
   c_args: hexchat_gtk_cflags,

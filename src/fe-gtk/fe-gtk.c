@@ -41,6 +41,8 @@
 #include "gtkutil.h"
 #include "maingui.h"
 #include "pixmaps.h"
+#include "cloudirc-splash.h"
+#include "cloudirc-themes.h"
 #include "chanlist.h"
 #include "joind.h"
 #include "xtext.h"
@@ -179,7 +181,7 @@ fe_args (int argc, char *argv[])
 
 	if (arg_show_version)
 	{
-		buffer = g_strdup_printf ("%s %s", PACKAGE_NAME, PACKAGE_VERSION);
+		buffer = g_strdup_printf ("%s %s", DISPLAY_NAME, PACKAGE_VERSION);
 #ifdef WIN32
 		gtk_init (&argc, &argv);
 		create_msg_dialog ("Version Information", buffer);
@@ -317,8 +319,10 @@ void
 fe_init (void)
 {
 	palette_load ();
+	cloudirc_theme_load_saved ();	/* CloudIRC: override colors[] with the saved theme */
 	key_init ();
 	pixmaps_init ();
+	cloudirc_splash_show ();	/* CloudIRC: logo + quote splash, auto-dismissed */
 
 #ifdef HAVE_GTK_MAC
 	gtkosx_application_set_dock_icon_pixbuf (osx_app, pix_hexchat);

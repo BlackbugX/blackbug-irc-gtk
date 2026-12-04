@@ -55,6 +55,7 @@
 #include "pixmaps.h"
 #include "rawlog.h"
 #include "palette.h"
+#include "cloudirc-themes.h"
 #include "plugingui.h"
 #include "search.h"
 #include "textgui.h"
@@ -1758,10 +1759,10 @@ menu_about (GtkWidget *wid, gpointer sess)
 	gtk_about_dialog_set_program_name (dialog, _(DISPLAY_NAME));
 	gtk_about_dialog_set_version (dialog, PACKAGE_VERSION);
 	gtk_about_dialog_set_license (dialog, license); /* gtk3 can use GTK_LICENSE_GPL_2_0 */
-	gtk_about_dialog_set_website (dialog, "http://hexchat.github.io");
-	gtk_about_dialog_set_website_label (dialog, "Website");
+	gtk_about_dialog_set_website (dialog, "https://blackbug.org");
+	gtk_about_dialog_set_website_label (dialog, "blackbug.org");
 	gtk_about_dialog_set_logo (dialog, pix_hexchat);
-	gtk_about_dialog_set_copyright (dialog, "\302\251 1998-2010 Peter \305\275elezn\303\275\n\302\251 2009-2014 Berke Viktor");
+	gtk_about_dialog_set_copyright (dialog, "CloudIRC \342\200\224 \302\251 Blackbug\nBased on HexChat: \302\251 1998-2010 Peter \305\275elezn\303\275, \302\251 2009-2014 Berke Viktor");
 	gtk_about_dialog_set_comments (dialog, comment);
 
 	gtk_window_set_transient_for (GTK_WINDOW(dialog), GTK_WINDOW(parent_window));
@@ -1771,8 +1772,16 @@ menu_about (GtkWidget *wid, gpointer sess)
 	gtk_widget_show_all (GTK_WIDGET(dialog));
 }
 
+/* CloudIRC: one thin callback per theme preset (the menu table passes no user
+ * data, so an index-per-callback is the simplest wiring). */
+static void menu_theme_midnight (GtkWidget *w, gpointer d) { cloudirc_theme_apply (0); }
+static void menu_theme_nord     (GtkWidget *w, gpointer d) { cloudirc_theme_apply (1); }
+static void menu_theme_forest   (GtkWidget *w, gpointer d) { cloudirc_theme_apply (2); }
+static void menu_theme_lilac    (GtkWidget *w, gpointer d) { cloudirc_theme_apply (3); }
+static void menu_theme_sakura   (GtkWidget *w, gpointer d) { cloudirc_theme_apply (4); }
+
 static struct mymenu mymenu[] = {
-	{N_("He_xChat"), 0, 0, M_NEWMENU, MENU_ID_HEXCHAT, 0, 1},
+	{N_("_CloudIRC"), 0, 0, M_NEWMENU, MENU_ID_HEXCHAT, 0, 1},
 	{N_("Network Li_st"), menu_open_server_list, (char *)&pix_book, M_MENUPIX, 0, 0, 1, GDK_KEY_s},
 	{0, 0, 0, M_SEP, 0, 0, 0},
 
@@ -1862,6 +1871,13 @@ static struct mymenu mymenu[] = {
 		{N_("Search Next"   ), menu_search_next, GTK_STOCK_FIND, M_MENUSTOCK, 0, 0, 1, GDK_KEY_g},
 		{N_("Search Previous"   ), menu_search_prev, GTK_STOCK_FIND, M_MENUSTOCK, 0, 0, 1, GDK_KEY_G},
 		{0, 0, 0, M_END, 0, 0, 0},
+
+	{N_("_Themes"), 0, 0, M_NEWMENU, 0, 0, 1},
+		{N_("Midnight"), menu_theme_midnight, 0, M_MENUITEM, 0, 0, 1},
+		{N_("Nord"),     menu_theme_nord,     0, M_MENUITEM, 0, 0, 1},
+		{N_("Forest"),   menu_theme_forest,   0, M_MENUITEM, 0, 0, 1},
+		{N_("Lilac"),    menu_theme_lilac,    0, M_MENUITEM, 0, 0, 1},
+		{N_("Sakura"),   menu_theme_sakura,   0, M_MENUITEM, 0, 0, 1},
 
 	{N_("_Help"), 0, 0, M_NEWMENU, 0, 0, 1},	/* 74 */
 	{N_("_Contents"), menu_docs, GTK_STOCK_HELP, M_MENUSTOCK, 0, 0, 1, GDK_KEY_F1},
