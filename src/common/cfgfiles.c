@@ -312,6 +312,24 @@ get_xdir (void)
 				g_rename (old, xdir);
 			g_free (old);
 		}
+		/* Blackbug: migrate renamed config files inside the dir (once) */
+		{
+			static const char *const mv[][2] = {
+				{ "hexchat.conf",        "blackbug.conf" },
+				{ "cloudirc-theme.conf", "blackbug-theme.conf" },
+			};
+			int k;
+			for (k = 0; k < 2; k++)
+			{
+				char *o = g_build_filename (xdir, mv[k][0], NULL);
+				char *n = g_build_filename (xdir, mv[k][1], NULL);
+				if (g_file_test (o, G_FILE_TEST_EXISTS)
+					&& !g_file_test (n, G_FILE_TEST_EXISTS))
+					g_rename (o, n);
+				g_free (o);
+				g_free (n);
+			}
+		}
 #else
 		wchar_t* roaming_path_wide;
 		gchar* roaming_path;
@@ -355,7 +373,7 @@ default_file (void)
 
 	if (!dfile)
 	{
-		dfile = g_build_filename (get_xdir (), "hexchat.conf", NULL);
+		dfile = g_build_filename (get_xdir (), "blackbug.conf", NULL);
 	}
 	return dfile;
 }

@@ -54,7 +54,7 @@ set_col (int idx, guint32 rgb)
 static int
 blackbug_theme_saved_idx (void)
 {
-	int fh = hexchat_open_file ("cloudirc-theme.conf", O_RDONLY, 0, 0);
+	int fh = hexchat_open_file ("blackbug-theme.conf", O_RDONLY, 0, 0);
 	char buf[16];
 	int n, idx;
 
@@ -93,7 +93,7 @@ blackbug_theme_name (int idx)
 static void
 save_choice (int idx)
 {
-	int fh = hexchat_open_file ("cloudirc-theme.conf",
+	int fh = hexchat_open_file ("blackbug-theme.conf",
 							   O_TRUNC | O_WRONLY | O_CREAT, 0600, XOF_DOMODE);
 	if (fh != -1)
 	{
@@ -132,7 +132,7 @@ blackbug_theme_apply (int idx)
 void
 blackbug_theme_load_saved (void)
 {
-	int fh = hexchat_open_file ("cloudirc-theme.conf", O_RDONLY, 0, 0);
+	int fh = hexchat_open_file ("blackbug-theme.conf", O_RDONLY, 0, 0);
 	char buf[16];
 	int n, idx;
 
