@@ -2746,8 +2746,12 @@ menu_create_main (void *accel_group, int bar, int away, int toplevel,
 			}
 			/* record the English name for /menu */
 			g_object_set_data (G_OBJECT (menu_item), "name", mymenu[i].text);
+			/* Blackbug: the 🔔 menu-bar item carries the unread-mention badge */
+			if (bar && mymenu[i].text
+				&& !strcmp (mymenu[i].text, "\360\237\224\224"))
+				blackbug_mentions_register_bell (menu_item);
 #ifdef HAVE_GTK_MAC /* Added to app menu, see below */
-			if (!bar || mymenu[i].id != MENU_ID_HEXCHAT)		
+			if (!bar || mymenu[i].id != MENU_ID_HEXCHAT)
 #endif
 				gtk_menu_shell_append (GTK_MENU_SHELL (menu_bar), menu_item);
 			gtk_widget_show (menu_item);

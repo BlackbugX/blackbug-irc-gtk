@@ -41,6 +41,45 @@ static int mention_count = 0;
 static GtkWidget *mention_win = NULL;
 static GtkListStore *mention_store = NULL;
 
+static int unread = 0;				/* unread mentions since the feed was opened */
+static GSList *bells = NULL;			/* menubar 🔔 items to badge */
+
+#define BELL_GLYPH "\360\237\224\224"	/* 🔔 */
+
+/* update every registered menubar bell with the current unread count */
+static void
+bell_update (void)
+{
+	char buf[32];
+	GSList *l;
+
+	if (unread > 0)
+		g_snprintf (buf, sizeof buf, BELL_GLYPH " %d", unread);
+	else
+		g_strlcpy (buf, BELL_GLYPH, sizeof buf);
+
+	for (l = bells; l; l = l->next)
+	{
+		GtkWidget *child = gtk_bin_get_child (GTK_BIN (l->data));
+		if (GTK_IS_LABEL (child))
+			gtk_label_set_text (GTK_LABEL (child), buf);
+	}
+}
+
+static void
+bell_gone (gpointer data, GObject *gone)
+{
+	bells = g_slist_remove (bells, gone);
+}
+
+void
+blackbug_mentions_register_bell (GtkWidget *item)
+{
+	bells = g_slist_prepend (bells, item);
+	g_object_weak_ref (G_OBJECT (item), bell_gone, NULL);
+	bell_update ();	/* set its initial label */
+}
+
 static void
 mention_free (Mention *m)
 {
@@ -102,6 +141,13 @@ fe_mention_add (session *sess, const char *from, const char *text)
 	}
 
 	store_prepend (m);
+
+	/* badge the menubar bell — unless the feed is already open */
+	if (!mention_win)
+	{
+		unread++;
+		bell_update ();
+	}
 }
 
 static void
@@ -156,6 +202,9 @@ blackbug_mentions_show (void)
 {
 	GtkWidget *vbox, *sw, *tv, *bbox, *clear, *close;
 	GSList *l;
+
+	unread = 0;		/* opening the feed clears the badge */
+	bell_update ();
 
 	if (mention_win)
 	{
