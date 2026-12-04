@@ -324,6 +324,10 @@ fe_init (void)
 	prefs.hex_gui_ulist_icons = 1;		/* avatars / status icons in the nicklist */
 	prefs.hex_text_color_nicks = 1;		/* colour message nicks with the SAME
 										 * text_color_of() hash as the nicklist */
+	/* mention "bell" so you can monitor highlights: beep + taskbar flash + tray */
+	prefs.hex_input_beep_hilight = 1;
+	prefs.hex_input_flash_hilight = 1;
+	prefs.hex_input_tray_hilight = 1;
 
 	/* Blackbug.IRC: flat, frameless, thin scrollbars (web-like) */
 	gtk_rc_parse_string (
