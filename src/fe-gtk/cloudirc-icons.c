@@ -279,6 +279,107 @@ cloudirc_pulse_icon (int px, int level)
 	return pb;
 }
 
+/* ---- menubar line icons ---- */
+
+GdkPixbuf *
+cloudirc_ui_icon (const char *key, int px)
+{
+	cairo_surface_t *s = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, px, px);
+	cairo_t *cr = cairo_create (s);
+	double S = px, c = px / 2.0;
+	GdkPixbuf *pb;
+
+	cairo_set_line_width (cr, S * 0.085);
+	cairo_set_line_cap (cr, CAIRO_LINE_CAP_ROUND);
+	cairo_set_line_join (cr, CAIRO_LINE_JOIN_ROUND);
+	cairo_set_source_rgb (cr, 0.49, 0.83, 0.99);	/* soft blue accent */
+
+	if (!strcmp (key, "view"))			/* eye */
+	{
+		cairo_save (cr);
+		cairo_translate (cr, c, c);
+		cairo_scale (cr, 1.0, 0.6);
+		cairo_arc (cr, 0, 0, S * 0.34, 0, 2 * G_PI);
+		cairo_restore (cr);
+		cairo_stroke (cr);
+		cairo_arc (cr, c, c, S * 0.1, 0, 2 * G_PI);
+		cairo_fill (cr);
+	}
+	else if (!strcmp (key, "server"))	/* globe */
+	{
+		draw_globe (cr, S);
+	}
+	else if (!strcmp (key, "user"))		/* head + shoulders */
+	{
+		cairo_arc (cr, c, S * 0.34, S * 0.15, 0, 2 * G_PI);
+		cairo_stroke (cr);
+		cairo_arc (cr, c, S * 0.95, S * 0.30, G_PI, 2 * G_PI);
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "settings"))	/* gear: ring + radial teeth */
+	{
+		static const double dir[8][2] = {
+			{ 1, 0 }, { 0.7071, 0.7071 }, { 0, 1 }, { -0.7071, 0.7071 },
+			{ -1, 0 }, { -0.7071, -0.7071 }, { 0, -1 }, { 0.7071, -0.7071 }
+		};
+		int i;
+		cairo_arc (cr, c, c, S * 0.17, 0, 2 * G_PI);
+		cairo_stroke (cr);
+		for (i = 0; i < 8; i++)
+		{
+			cairo_move_to (cr, c + dir[i][0] * S * 0.24, c + dir[i][1] * S * 0.24);
+			cairo_line_to (cr, c + dir[i][0] * S * 0.40, c + dir[i][1] * S * 0.40);
+		}
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "window"))	/* framed window with title bar */
+	{
+		double x = 0.18 * S, y = 0.22 * S, w = 0.64 * S, h = 0.56 * S, r = 0.08 * S;
+		cairo_new_sub_path (cr);
+		cairo_arc (cr, x + w - r, y + r,     r, -G_PI / 2, 0);
+		cairo_arc (cr, x + w - r, y + h - r, r, 0, G_PI / 2);
+		cairo_arc (cr, x + r,     y + h - r, r, G_PI / 2, G_PI);
+		cairo_arc (cr, x + r,     y + r,     r, G_PI, 3 * G_PI / 2);
+		cairo_close_path (cr);
+		cairo_stroke (cr);
+		cairo_move_to (cr, x, y + 0.18 * S);
+		cairo_line_to (cr, x + w, y + 0.18 * S);
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "themes"))	/* paint droplet */
+	{
+		cairo_move_to (cr, c, 0.16 * S);
+		cairo_curve_to (cr, 0.80 * S, 0.52 * S, 0.74 * S, 0.84 * S, c, 0.84 * S);
+		cairo_curve_to (cr, 0.26 * S, 0.84 * S, 0.20 * S, 0.52 * S, c, 0.16 * S);
+		cairo_close_path (cr);
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "help"))		/* circle + ? */
+	{
+		cairo_text_extents_t ext;
+		cairo_arc (cr, c, c, S * 0.36, 0, 2 * G_PI);
+		cairo_stroke (cr);
+		cairo_select_font_face (cr, "Sans", CAIRO_FONT_SLANT_NORMAL,
+								CAIRO_FONT_WEIGHT_BOLD);
+		cairo_set_font_size (cr, S * 0.55);
+		cairo_text_extents (cr, "?", &ext);
+		cairo_move_to (cr, c - (ext.width / 2 + ext.x_bearing),
+						   c - (ext.height / 2 + ext.y_bearing));
+		cairo_show_text (cr, "?");
+	}
+	else
+	{
+		cairo_destroy (cr);
+		cairo_surface_destroy (s);
+		return NULL;
+	}
+
+	cairo_destroy (cr);
+	pb = surface_to_pixbuf (s);
+	cairo_surface_destroy (s);
+	return pb;
+}
+
 static void
 replace (GdkPixbuf **slot, GdkPixbuf *new_pix)
 {

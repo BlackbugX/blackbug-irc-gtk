@@ -17,4 +17,9 @@ GdkPixbuf *cloudirc_close_icon (int px);
  * `level` 0=idle(grey) 1=activity(blue) 2=mention(red). Caller owns the ref. */
 GdkPixbuf *cloudirc_pulse_icon (int px, int level);
 
+/* A menubar line icon for `key` (one of: view, server, user, settings,
+ * window, themes, help), at `px` pixels. NULL for an unknown key. Caller
+ * owns the ref. */
+GdkPixbuf *cloudirc_ui_icon (const char *key, int px);
+
 #endif

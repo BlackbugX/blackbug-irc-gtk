@@ -57,6 +57,7 @@
 #include "palette.h"
 #include "cloudirc-themes.h"
 #include "cloudirc-linkpreview.h"
+#include "cloudirc-icons.h"
 #include "plugingui.h"
 #include "search.h"
 #include "textgui.h"
@@ -2291,6 +2292,38 @@ menu_add_plugin_items (GtkWidget *menu, char *root, char *target)
 
 /* === END STUFF FOR /MENU === */
 
+/* CloudIRC: map a top-level menu's English name to a line-icon key, or NULL */
+static const char *
+menu_toplevel_icon_key (const char *eng)
+{
+	if (!eng)
+		return NULL;
+	if (!strcmp (eng, "_View"))     return "view";
+	if (!strcmp (eng, "_Server"))   return "server";
+	if (!strcmp (eng, "_Usermenu")) return "user";
+	if (!strcmp (eng, "S_ettings")) return "settings";
+	if (!strcmp (eng, "_Window"))   return "window";
+	if (!strcmp (eng, "_Themes"))   return "themes";
+	if (!strcmp (eng, "_Help"))     return "help";
+	return NULL;
+}
+
+/* copy of `src` with mnemonic underscores removed (for a tooltip) */
+static char *
+menu_strip_mnemonic (const char *src)
+{
+	char *out = g_malloc (strlen (src) + 1);
+	char *o = out;
+	while (*src)
+	{
+		if (*src != '_')
+			*o++ = *src;
+		src++;
+	}
+	*o = 0;
+	return out;
+}
+
 GtkWidget *
 menu_create_main (void *accel_group, int bar, int away, int toplevel,
 						GtkWidget **menu_widgets)
@@ -2418,7 +2451,9 @@ menu_create_main (void *accel_group, int bar, int away, int toplevel,
 			item = menu = gtk_menu_new ();
 			if (mymenu[i].id == MENU_ID_USERMENU)
 				usermenu = menu;
-			/* CloudIRC: the brand menu is the 🐞 icon, not a text/emoji label */
+			/* CloudIRC: the brand menu is the 🐞 icon, and the other top-level
+			 * menus (View/Server/Usermenu/Settings/Window/Themes/Help) are line
+			 * icons with a tooltip instead of text labels. */
 			if (bar && mymenu[i].id == MENU_ID_HEXCHAT && pix_hexchat)
 			{
 				GtkWidget *brand_img;
@@ -2432,7 +2467,23 @@ menu_create_main (void *accel_group, int bar, int away, int toplevel,
 				gtk_widget_show (brand_img);
 			}
 			else
-				menu_item = gtk_menu_item_new_with_mnemonic (_(mymenu[i].text));
+			{
+				const char *ikey = bar ? menu_toplevel_icon_key (mymenu[i].text) : NULL;
+				GdkPixbuf *uip = ikey ? cloudirc_ui_icon (ikey, 18) : NULL;
+				if (uip)
+				{
+					GtkWidget *im = gtk_image_new_from_pixbuf (uip);
+					char *tt = menu_strip_mnemonic (_(mymenu[i].text));
+					g_object_unref (uip);
+					menu_item = gtk_menu_item_new ();
+					gtk_container_add (GTK_CONTAINER (menu_item), im);
+					gtk_widget_show (im);
+					gtk_widget_set_tooltip_text (menu_item, tt);
+					g_free (tt);
+				}
+				else
+					menu_item = gtk_menu_item_new_with_mnemonic (_(mymenu[i].text));
+			}
 			/* record the English name for /menu */
 			g_object_set_data (G_OBJECT (menu_item), "name", mymenu[i].text);
 #ifdef HAVE_GTK_MAC /* Added to app menu, see below */
