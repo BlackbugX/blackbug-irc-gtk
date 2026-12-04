@@ -348,10 +348,12 @@ static GtkWidget *
 lbl_fmt (const char *color, const char *attrs, const char *text)
 {
 	GtkWidget *l = gtk_label_new (NULL);
-	char *m = g_markup_printf_escaped ("<span foreground='%s' %s>%s</span>",
-									   color, attrs, text);
+	char *esc = g_markup_escape_text (text, -1);	/* escape ONLY the text */
+	char *m = g_strdup_printf ("<span foreground='%s' %s>%s</span>",
+							   color, attrs, esc);
 	gtk_label_set_markup (GTK_LABEL (l), m);
 	g_free (m);
+	g_free (esc);
 	gtk_label_set_justify (GTK_LABEL (l), GTK_JUSTIFY_CENTER);
 	return l;
 }
