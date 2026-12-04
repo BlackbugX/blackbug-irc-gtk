@@ -104,10 +104,49 @@ cv_tree_scroll_event_cb (GtkWidget *widget, GdkEventScroll *event, gpointer user
 	return FALSE;
 }
 
+/* substring, case-insensitive search for the tree-side search LINE.
+ * (a tree-search equal func returns FALSE when the row matches) */
+static gboolean
+cv_tree_search_cb (GtkTreeModel *model, gint column, const gchar *key,
+				   GtkTreeIter *iter, gpointer data)
+{
+	char *name = NULL;
+	gboolean nomatch = TRUE;
+
+	gtk_tree_model_get (model, iter, COL_NAME, &name, -1);
+	if (name)
+	{
+		char *hay = g_utf8_casefold (name, -1);
+		char *ndl = g_utf8_casefold (key, -1);
+		nomatch = (strstr (hay, ndl) == NULL);
+		g_free (hay);
+		g_free (ndl);
+		g_free (name);
+	}
+	return nomatch;
+}
+
+static void
+cv_tree_search_changed_cb (GtkEntry *entry, GtkTreeView *view)
+{
+	/* expand everything so matches below a collapsed server are reachable */
+	if (gtk_entry_get_text (entry)[0])
+		gtk_tree_view_expand_all (view);
+}
+
+#if GTK_CHECK_VERSION(2,16,0)
+static void
+cv_tree_search_icon_cb (GtkEntry *entry, gint pos, GdkEvent *event, gpointer d)
+{
+	if (pos == GTK_ENTRY_ICON_SECONDARY)
+		gtk_entry_set_text (entry, "");
+}
+#endif
+
 static void
 cv_tree_init (chanview *cv)
 {
-	GtkWidget *view, *win;
+	GtkWidget *view, *win, *vbox, *search;
 	GtkCellRenderer *renderer;
 	GtkTreeViewColumn *col;
 	int wid1, wid2;
@@ -120,13 +159,33 @@ cv_tree_init (chanview *cv)
 		{"HEXCHAT_USERLIST", GTK_TARGET_SAME_APP, 75 }
 	};
 
+	/* CloudIRC: a search LINE above the tree + the scrolled tree below */
+	vbox = gtk_vbox_new (FALSE, 1);
+	gtk_container_add (GTK_CONTAINER (cv->box), vbox);
+	gtk_widget_show (vbox);
+
+	search = gtk_entry_new ();
+	gtk_widget_set_name (search, "cloudirc-tree-search");
+	gtk_entry_set_width_chars (GTK_ENTRY (search), 6);
+	gtk_widget_set_tooltip_text (search, _("Search channels & queries"));
+#if GTK_CHECK_VERSION(2,16,0)
+	gtk_entry_set_icon_from_stock (GTK_ENTRY (search),
+								   GTK_ENTRY_ICON_PRIMARY, GTK_STOCK_FIND);
+	gtk_entry_set_icon_from_stock (GTK_ENTRY (search),
+								   GTK_ENTRY_ICON_SECONDARY, GTK_STOCK_CLEAR);
+	g_signal_connect (G_OBJECT (search), "icon-release",
+							G_CALLBACK (cv_tree_search_icon_cb), NULL);
+#endif
+	gtk_box_pack_start (GTK_BOX (vbox), search, FALSE, FALSE, 0);
+	gtk_widget_show (search);
+
 	win = gtk_scrolled_window_new (0, 0);
 	/*gtk_container_set_border_width (GTK_CONTAINER (win), 1);*/
 	gtk_scrolled_window_set_shadow_type (GTK_SCROLLED_WINDOW (win),
 													 GTK_SHADOW_IN);
 	gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (win),
 											  GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-	gtk_container_add (GTK_CONTAINER (cv->box), win);
+	gtk_box_pack_start (GTK_BOX (vbox), win, TRUE, TRUE, 0);
 	gtk_widget_show (win);
 
 	view = gtk_tree_view_new_with_model (GTK_TREE_MODEL (cv->store));
@@ -225,8 +284,17 @@ cv_tree_init (chanview *cv)
 	g_signal_connect (G_OBJECT (view), "drag_end",
 							G_CALLBACK (mg_drag_end_cb), NULL);
 
+	/* hook the search LINE up to this tree (substring, incremental) */
+	gtk_tree_view_set_enable_search (GTK_TREE_VIEW (view), TRUE);
+	gtk_tree_view_set_search_column (GTK_TREE_VIEW (view), COL_NAME);
+	gtk_tree_view_set_search_entry (GTK_TREE_VIEW (view), GTK_ENTRY (search));
+	gtk_tree_view_set_search_equal_func (GTK_TREE_VIEW (view),
+										 cv_tree_search_cb, NULL, NULL);
+	g_signal_connect (G_OBJECT (search), "changed",
+							G_CALLBACK (cv_tree_search_changed_cb), view);
+
 	((treeview *)cv)->tree = GTK_TREE_VIEW (view);
-	((treeview *)cv)->scrollw = win;
+	((treeview *)cv)->scrollw = vbox;	/* cleanup destroys the whole column */
 	gtk_widget_show (view);
 }
 
