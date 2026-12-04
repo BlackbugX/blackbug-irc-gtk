@@ -3399,6 +3399,20 @@ cloudirc_line_avatar (GtkXText *xtext, textentry *ent, int size,
 	if (!*p)
 		return NULL;
 
+	/* Only real messages carry a nick in the left column. Server/event lines
+	 * (join/part/quit/topic/mode, and actions) use markers like "*", "***",
+	 * "---" there — reject anything that isn't a plausible nick, i.e. doesn't
+	 * start with a letter or an IRC nick-special, or contains whitespace. */
+	{
+		gunichar c0 = g_utf8_get_char (p);
+		if (c0 < 0x80 &&
+			 !g_ascii_isalpha ((char) c0) &&
+			 !strchr ("[]\\`_^{|}", (char) c0))
+			return NULL;
+		if (strchr (p, ' '))
+			return NULL;
+	}
+
 	g_strlcpy (nick_out, p, nick_out_sz);
 	return cloudirc_avatar_for_nick (p, size);
 }
