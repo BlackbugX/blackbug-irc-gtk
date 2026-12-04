@@ -318,6 +318,11 @@ create_input_style (GtkStyle *style)
 void
 fe_init (void)
 {
+	/* Blackbug.IRC visual identity: force these on regardless of a saved
+	 * config (older configs default them off). */
+	prefs.hex_gui_ulist_color = 1;	/* hash-coloured nicklist */
+	prefs.hex_gui_ulist_icons = 1;	/* avatars / status icons in the nicklist */
+
 	palette_load ();
 	cloudirc_theme_load_saved ();	/* CloudIRC: override colors[] with the saved theme */
 	key_init ();

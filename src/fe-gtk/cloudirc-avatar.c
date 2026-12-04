@@ -2,10 +2,12 @@
 
 #include <math.h>
 #include <string.h>
+#include <stdint.h>
 
 #include <glib.h>
 #include <glib/gstdio.h>
 #include <gtk/gtk.h>
+#include <cairo.h>
 
 #include "../common/hexchat.h"
 #include "../common/cfgfiles.h"	/* get_xdir() */
@@ -72,20 +74,154 @@ cloudirc_avatar_nick_uid (const char *nick)
 	return uid;
 }
 
+/* nick+size -> generated letter-avatar pixbuf (owned here) */
+static GHashTable *letter_cache;
+
+/* ARGB32 cairo surface -> straight-alpha RGBA GdkPixbuf (GTK2 has no helper) */
+static GdkPixbuf *
+surface_to_pixbuf (cairo_surface_t *s)
+{
+	int w, h, stride, x, y, pstride;
+	unsigned char *data, *pix;
+	GdkPixbuf *pb;
+
+	cairo_surface_flush (s);
+	w = cairo_image_surface_get_width (s);
+	h = cairo_image_surface_get_height (s);
+	stride = cairo_image_surface_get_stride (s);
+	data = cairo_image_surface_get_data (s);
+
+	pb = gdk_pixbuf_new (GDK_COLORSPACE_RGB, TRUE, 8, w, h);
+	pstride = gdk_pixbuf_get_rowstride (pb);
+	pix = gdk_pixbuf_get_pixels (pb);
+
+	for (y = 0; y < h; y++)
+	{
+		uint32_t *src = (uint32_t *) (data + y * stride);
+		unsigned char *dst = pix + y * pstride;
+		for (x = 0; x < w; x++, dst += 4)
+		{
+			uint32_t p = src[x];
+			unsigned a = (p >> 24) & 0xff;
+			unsigned r = (p >> 16) & 0xff;
+			unsigned g = (p >> 8) & 0xff;
+			unsigned b = p & 0xff;
+			if (a > 0 && a < 255)
+			{
+				r = r * 255 / a; g = g * 255 / a; b = b * 255 / a;
+			}
+			dst[0] = r; dst[1] = g; dst[2] = b; dst[3] = a;
+		}
+	}
+	return pb;
+}
+
+/* HSL -> RGB (h in [0,1), s,l in [0,1]) */
+static void
+hsl_rgb (double h, double s, double l, double *r, double *g, double *b)
+{
+	double q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+	double p = 2 * l - q;
+	double t[3], *o[3];
+	int i;
+
+	t[0] = h + 1.0 / 3; t[1] = h; t[2] = h - 1.0 / 3;
+	o[0] = r; o[1] = g; o[2] = b;
+	for (i = 0; i < 3; i++)
+	{
+		double c = t[i];
+		if (c < 0) c += 1; if (c > 1) c -= 1;
+		if (c < 1.0 / 6)      *o[i] = p + (q - p) * 6 * c;
+		else if (c < 1.0 / 2) *o[i] = q;
+		else if (c < 2.0 / 3) *o[i] = p + (q - p) * (2.0 / 3 - c) * 6;
+		else                  *o[i] = p;
+	}
+}
+
+GdkPixbuf *
+cloudirc_letter_avatar (const char *nick, int size)
+{
+	char *key;
+	GdkPixbuf *cached, *pb;
+	cairo_surface_t *s;
+	cairo_t *cr;
+	guint hash = 5381;
+	const char *n;
+	double hue, r, g, b, cx;
+	gunichar uc;
+	char letter[8];
+	int ll;
+	cairo_text_extents_t ext;
+
+	if (!nick || !nick[0])
+		return NULL;
+
+	if (!letter_cache)
+		letter_cache = g_hash_table_new_full (g_str_hash, g_str_equal,
+											  g_free, g_object_unref);
+	key = g_strdup_printf ("%d:%s", size, nick);
+	cached = g_hash_table_lookup (letter_cache, key);
+	if (cached)
+	{
+		g_free (key);
+		return g_object_ref (cached);
+	}
+
+	/* djb2 hash -> hue */
+	for (n = nick; *n; n++)
+		hash = ((hash << 5) + hash) + (guchar) *n;
+	hue = (hash % 360) / 360.0;
+	hsl_rgb (hue, 0.55, 0.52, &r, &g, &b);
+
+	/* first UTF-8 character, uppercased */
+	uc = g_utf8_get_char (nick);
+	uc = g_unichar_toupper (uc);
+	ll = g_unichar_to_utf8 (uc, letter);
+	letter[ll] = 0;
+
+	s = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, size, size);
+	cr = cairo_create (s);
+	cx = size / 2.0;
+
+	/* coloured disc */
+	cairo_arc (cr, cx, cx, cx - 0.5, 0, 2 * G_PI);
+	cairo_set_source_rgb (cr, r, g, b);
+	cairo_fill (cr);
+
+	/* initial, white */
+	cairo_select_font_face (cr, "Sans", CAIRO_FONT_SLANT_NORMAL,
+							CAIRO_FONT_WEIGHT_BOLD);
+	cairo_set_font_size (cr, size * 0.56);
+	cairo_set_source_rgb (cr, 1, 1, 1);
+	cairo_text_extents (cr, letter, &ext);
+	cairo_move_to (cr, cx - (ext.width / 2 + ext.x_bearing),
+					   cx - (ext.height / 2 + ext.y_bearing));
+	cairo_show_text (cr, letter);
+	cairo_destroy (cr);
+
+	pb = surface_to_pixbuf (s);
+	cairo_surface_destroy (s);
+
+	g_hash_table_insert (letter_cache, key, g_object_ref (pb));
+	return pb;
+}
+
 GdkPixbuf *
 cloudirc_avatar_for_nick (const char *nick, int size)
 {
 	char *uid = cloudirc_avatar_nick_uid (nick);
 	GdkPixbuf *full;
 
-	if (!uid)
-		return NULL;
-	ensure_tables ();
-	full = g_hash_table_lookup (avatar_cache, uid);	/* cached only, never fetch */
-	g_free (uid);
-	if (!full)
-		return NULL;
-	return cloudirc_avatar_circular (full, size);
+	if (uid)
+	{
+		ensure_tables ();
+		full = g_hash_table_lookup (avatar_cache, uid);	/* cached photo? */
+		g_free (uid);
+		if (full)
+			return cloudirc_avatar_circular (full, size);
+	}
+	/* no IRCCloud photo: fall back to a generated letter avatar (like Neo) */
+	return cloudirc_letter_avatar (nick, size);
 }
 
 GdkPixbuf *

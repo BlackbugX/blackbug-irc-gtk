@@ -36,8 +36,13 @@ void cloudirc_avatar_note_nick (const char *nick, const char *uid);
 /* uid last seen for `nick` (newly-allocated, free with g_free), or NULL. */
 char *cloudirc_avatar_nick_uid (const char *nick);
 
-/* A circular avatar for `nick` at `size` IF one is already cached (never
- * fetches — safe to call from a paint path). Caller unrefs. NULL otherwise. */
+/* A circular avatar for `nick` at `size`: the IRCCloud photo if already cached,
+ * otherwise a generated hash-coloured letter avatar (like Neo's fallback).
+ * Never triggers a fetch — safe to call from a paint path. Caller unrefs. */
 GdkPixbuf *cloudirc_avatar_for_nick (const char *nick, int size);
+
+/* A generated circular letter avatar for `nick` (hash-coloured disc + initial).
+ * Cached per nick+size. Caller unrefs. */
+GdkPixbuf *cloudirc_letter_avatar (const char *nick, int size);
 
 #endif

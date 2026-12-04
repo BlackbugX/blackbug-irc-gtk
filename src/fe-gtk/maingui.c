@@ -123,9 +123,31 @@ mg_attr_list_create (GdkColor *col, int size)
 	return list;
 }
 
+/* CloudIRC: per-channel hash-coloured tree labels (like the nicklist).
+ * One cached attr-list per palette colour; the row's "resting" colour is its
+ * name hash, while activity colours (new data / msg / highlight) still override. */
+static PangoAttrList *chan_color_list[32];
+
+static PangoAttrList *
+mg_chan_color (const char *name)
+{
+	int ci;
+
+	if (!name || !name[0])
+		return plain_list;
+	ci = text_color_of ((char *) name);
+	if (ci < 0 || ci >= 32)
+		return plain_list;
+	if (!chan_color_list[ci])
+		chan_color_list[ci] = mg_attr_list_create (&colors[ci], prefs.hex_gui_tab_small);
+	return chan_color_list[ci];
+}
+
 static void
 mg_create_tab_colors (void)
 {
+	int i;
+
 	if (plain_list)
 	{
 		pango_attr_list_unref (plain_list);
@@ -133,6 +155,15 @@ mg_create_tab_colors (void)
 		pango_attr_list_unref (newdata_list);
 		pango_attr_list_unref (nickseen_list);
 		pango_attr_list_unref (away_list);
+	}
+	/* colours[] / tab size may have changed (theme switch): drop the cache */
+	for (i = 0; i < 32; i++)
+	{
+		if (chan_color_list[i])
+		{
+			pango_attr_list_unref (chan_color_list[i]);
+			chan_color_list[i] = NULL;
+		}
 	}
 
 	plain_list = mg_attr_list_create (NULL, prefs.hex_gui_tab_small);
@@ -187,7 +218,8 @@ fe_set_tab_color (struct session *sess, tabcolor col)
 		{
 		case 0:	/* no particular color (theme default) */
 			sess->tab_state = TAB_STATE_NONE;
-			chan_set_color (sess->res->tab, plain_list);
+			chan_set_color (sess->res->tab,
+				mg_chan_color (sess->channel[0] ? sess->channel : sess->server->servername));
 			break;
 		case 1:	/* new data has been displayed (dark red) */
 			if (col_shouldoverride || !((sess->tab_state & TAB_STATE_NEW_MSG)
@@ -1715,7 +1747,7 @@ mg_add_chan (session *sess)
 	if (plain_list == NULL)
 		mg_create_tab_colors ();
 
-	chan_set_color (sess->res->tab, plain_list);
+	chan_set_color (sess->res->tab, mg_chan_color (name));
 
 	if (sess->res->buffer == NULL)
 	{

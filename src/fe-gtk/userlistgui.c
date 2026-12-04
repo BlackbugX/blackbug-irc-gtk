@@ -77,13 +77,18 @@ cloudirc_ulist_avatar (struct User *user)
 	char *uid = cloudirc_user_uid (user);
 	GdkPixbuf *full;
 
-	if (!uid)
-		return NULL;
-	full = cloudirc_avatar_get (uid, cloudirc_ulist_avatar_ready, NULL);
-	g_free (uid);
-	if (!full)
-		return NULL;	/* fetching — callback will fill the row */
-	return cloudirc_avatar_circular (full, CLOUDIRC_ULIST_AVATAR_PX);
+	if (uid)
+	{
+		full = cloudirc_avatar_get (uid, cloudirc_ulist_avatar_ready, NULL);
+		g_free (uid);
+		if (full)	/* IRCCloud photo is cached */
+			return cloudirc_avatar_circular (full, CLOUDIRC_ULIST_AVATAR_PX);
+		/* else: fetching — the letter avatar shows until the photo lands */
+	}
+	/* every row gets an avatar: a generated letter avatar by default */
+	if (user && user->nick)
+		return cloudirc_letter_avatar (user->nick, CLOUDIRC_ULIST_AVATAR_PX);
+	return NULL;
 }
 
 enum

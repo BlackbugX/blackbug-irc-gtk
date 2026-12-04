@@ -2418,7 +2418,21 @@ menu_create_main (void *accel_group, int bar, int away, int toplevel,
 			item = menu = gtk_menu_new ();
 			if (mymenu[i].id == MENU_ID_USERMENU)
 				usermenu = menu;
-			menu_item = gtk_menu_item_new_with_mnemonic (_(mymenu[i].text));
+			/* CloudIRC: the brand menu is the 🐞 icon, not a text/emoji label */
+			if (bar && mymenu[i].id == MENU_ID_HEXCHAT && pix_hexchat)
+			{
+				GtkWidget *brand_img;
+				GdkPixbuf *small = gdk_pixbuf_scale_simple (pix_hexchat, 18, 18,
+															GDK_INTERP_BILINEAR);
+				menu_item = gtk_menu_item_new ();
+				brand_img = gtk_image_new_from_pixbuf (small);
+				if (small)
+					g_object_unref (small);
+				gtk_container_add (GTK_CONTAINER (menu_item), brand_img);
+				gtk_widget_show (brand_img);
+			}
+			else
+				menu_item = gtk_menu_item_new_with_mnemonic (_(mymenu[i].text));
 			/* record the English name for /menu */
 			g_object_set_data (G_OBJECT (menu_item), "name", mymenu[i].text);
 #ifdef HAVE_GTK_MAC /* Added to app menu, see below */
