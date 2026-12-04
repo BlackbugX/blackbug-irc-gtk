@@ -56,6 +56,7 @@
 #include "rawlog.h"
 #include "palette.h"
 #include "cloudirc-themes.h"
+#include "cloudirc-linkpreview.h"
 #include "plugingui.h"
 #include "search.h"
 #include "textgui.h"
@@ -940,6 +941,12 @@ open_url_cb (GtkWidget *item, char *url)
 	handle_command (current_sess, buf, FALSE);
 }
 
+static void
+preview_url_cb (GtkWidget *item, char *url)
+{
+	cloudirc_linkpreview_show (url);
+}
+
 void
 menu_urlmenu (GdkEventButton *event, char *url)
 {
@@ -970,7 +977,10 @@ menu_urlmenu (GdkEventButton *event, char *url)
 	    strncmp (str_copy, "ircs://",7) == 0)
 		menu_quick_item_with_callback (open_url_cb, _("Connect"), menu, str_copy);
 	else
+	{
 		menu_quick_item_with_callback (open_url_cb, _("Open Link in Browser"), menu, str_copy);
+		menu_quick_item_with_callback (preview_url_cb, _("Preview Link"), menu, str_copy);
+	}
 	menu_quick_item_with_callback (copy_to_clipboard_cb, _("Copy Selected Link"), menu, str_copy);
 	/* custom ones from urlhandlers.conf */
 	menu_create (menu, urlhandler_list, str_copy, TRUE);

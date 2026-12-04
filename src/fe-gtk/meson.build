@@ -4,6 +4,7 @@ hexchat_gtk_sources = [
   'chanlist.c',
   'cloudirc-avatar.c',
   'cloudirc-icons.c',
+  'cloudirc-linkpreview.c',
   'cloudirc-splash.c',
   'cloudirc-themes.c',
   'cloudirc-whois.c',

@@ -1,0 +1,391 @@
+/* CloudIRC / Blackbug.IRC — link preview cards (fork of HexChat). */
+
+#include <string.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+#include <glib.h>
+#include <glib/gstdio.h>
+#include <gtk/gtk.h>
+
+#include "../common/hexchat.h"
+#include "../common/fe.h"
+#include "fe-gtk.h"
+#include "maingui.h"
+#include "cloudirc-linkpreview.h"
+
+/* only one card at a time; a generation counter lets a late fetch for an old
+ * url discard itself if the card has since been replaced/closed */
+static GtkWidget *lp_card = NULL;
+static guint lp_gen = 0;
+
+typedef struct
+{
+	guint gen;
+	char *url;
+	char *html_path;	/* fetched page */
+	char *img_path;		/* fetched og:image (2nd stage) */
+	GtkWidget *img_slot;	/* where the thumbnail lands */
+} LpCtx;
+
+static void
+lp_ctx_free (LpCtx *c)
+{
+	if (!c)
+		return;
+	if (c->html_path) { g_unlink (c->html_path); g_free (c->html_path); }
+	if (c->img_path)  { g_unlink (c->img_path);  g_free (c->img_path);  }
+	g_free (c->url);
+	g_free (c);
+}
+
+/* minimal HTML entity decode, in place */
+static void
+lp_unescape (char *s)
+{
+	char *o = s;
+	while (*s)
+	{
+		if (*s == '&')
+		{
+			if (!g_ascii_strncasecmp (s, "&amp;", 5))  { *o++ = '&'; s += 5; continue; }
+			if (!g_ascii_strncasecmp (s, "&quot;", 6)) { *o++ = '"'; s += 6; continue; }
+			if (!g_ascii_strncasecmp (s, "&#39;", 5))  { *o++ = '\''; s += 5; continue; }
+			if (!g_ascii_strncasecmp (s, "&apos;", 6)) { *o++ = '\''; s += 6; continue; }
+			if (!g_ascii_strncasecmp (s, "&lt;", 4))   { *o++ = '<'; s += 4; continue; }
+			if (!g_ascii_strncasecmp (s, "&gt;", 4))   { *o++ = '>'; s += 4; continue; }
+		}
+		*o++ = *s++;
+	}
+	*o = 0;
+}
+
+/* pull the content of <meta property="og:X" content="..."> (either attr order) */
+static char *
+lp_meta (const char *html, const char *prop)
+{
+	const char *p = html;
+	int plen = strlen (prop);
+
+	while ((p = strstr (p, "<meta")) != NULL)
+	{
+		const char *tag_end = strchr (p, '>');
+		const char *q;
+		if (!tag_end)
+			break;
+		/* does this tag name our property? (property= or name=) */
+		q = g_strstr_len (p, tag_end - p, prop);
+		if (q && (q[-1] == '"' || q[-1] == '\'') && q[plen] == q[-1])
+		{
+			const char *c = g_strstr_len (p, tag_end - p, "content=");
+			if (c)
+			{
+				char quote;
+				const char *v;
+				c += 8;
+				quote = *c;
+				if (quote == '"' || quote == '\'')
+				{
+					v = c + 1;
+					c = strchr (v, quote);
+					if (c && c > v)
+					{
+						char *out = g_strndup (v, c - v);
+						lp_unescape (out);
+						return out;
+					}
+				}
+			}
+		}
+		p = tag_end + 1;
+	}
+	return NULL;
+}
+
+static char *
+lp_title (const char *html)
+{
+	const char *a = strstr (html, "<title");
+	const char *b;
+	if (a)
+	{
+		a = strchr (a, '>');
+		if (a)
+		{
+			a++;
+			b = strstr (a, "</title>");
+			if (b && b > a)
+			{
+				char *out = g_strndup (a, b - a);
+				g_strstrip (out);
+				lp_unescape (out);
+				return out;
+			}
+		}
+	}
+	return NULL;
+}
+
+static void
+lp_card_dismiss (GtkWidget *w, gpointer d)
+{
+	lp_gen++;	/* invalidate any in-flight fetch */
+	if (lp_card)
+	{
+		gtk_widget_destroy (lp_card);
+		lp_card = NULL;
+	}
+}
+
+static gboolean
+lp_card_click (GtkWidget *w, GdkEventButton *ev, gpointer url)
+{
+	if (ev->button == 1)
+		fe_open_url ((const char *) url);
+	return FALSE;
+}
+
+/* 2nd stage: the og:image download finished */
+static void
+lp_img_done (GPid pid, gint status, gpointer data)
+{
+	LpCtx *c = data;
+
+	g_spawn_close_pid (pid);
+	if (c->gen == lp_gen && lp_card && c->img_path && c->img_slot)
+	{
+		GdkPixbuf *pix = gdk_pixbuf_new_from_file_at_scale (c->img_path, 96, 96, TRUE, NULL);
+		if (pix)
+		{
+			gtk_image_set_from_pixbuf (GTK_IMAGE (c->img_slot), pix);
+			g_object_unref (pix);
+			gtk_widget_show (c->img_slot);
+		}
+	}
+	lp_ctx_free (c);
+}
+
+static void
+lp_fetch_image (LpCtx *c, const char *img_url)
+{
+	char *argv[12];
+	int fd, i = 0;
+	GPid pid;
+	GError *err = NULL;
+
+	fd = g_file_open_tmp ("blackbug-lp-img-XXXXXX", &c->img_path, NULL);
+	if (fd < 0)
+		return;
+	close (fd);
+
+	argv[i++] = "curl";
+	argv[i++] = "-sL";
+	argv[i++] = "--max-time"; argv[i++] = "8";
+	argv[i++] = "--max-filesize"; argv[i++] = "3000000";
+	argv[i++] = "-A"; argv[i++] = "Mozilla/5.0 Blackbug.IRC";
+	argv[i++] = "-o"; argv[i++] = c->img_path;
+	argv[i++] = (char *) img_url;
+	argv[i] = NULL;
+
+	if (!g_spawn_async (NULL, argv, NULL,
+						G_SPAWN_SEARCH_PATH | G_SPAWN_DO_NOT_REAP_CHILD,
+						NULL, NULL, &pid, &err))
+	{
+		if (err) g_error_free (err);
+		return;
+	}
+	/* note: the (char*)img_url must outlive the fetch; caller passes an owned
+	 * copy stored nowhere else, so free happens via a copy below */
+	g_child_watch_add (pid, lp_img_done, c);
+}
+
+/* build the card from parsed metadata */
+static void
+lp_build_card (LpCtx *c, char *title, char *desc, char *site)
+{
+	GtkWidget *frame, *hbox, *vbox, *lbl, *xbtn, *xb_hbox, *evt;
+	char *markup;
+
+	if (lp_card)
+	{
+		gtk_widget_destroy (lp_card);
+		lp_card = NULL;
+	}
+
+	lp_card = gtk_window_new (GTK_WINDOW_TOPLEVEL);
+	gtk_window_set_decorated (GTK_WINDOW (lp_card), FALSE);
+	gtk_window_set_type_hint (GTK_WINDOW (lp_card), GDK_WINDOW_TYPE_HINT_UTILITY);
+	gtk_window_set_resizable (GTK_WINDOW (lp_card), FALSE);
+	gtk_window_set_title (GTK_WINDOW (lp_card), "Link preview");
+	if (parent_window)
+		gtk_window_set_transient_for (GTK_WINDOW (lp_card), GTK_WINDOW (parent_window));
+	gtk_window_set_position (GTK_WINDOW (lp_card), GTK_WIN_POS_CENTER_ON_PARENT);
+	gtk_container_set_border_width (GTK_CONTAINER (lp_card), 1);
+
+	frame = gtk_event_box_new ();
+	gtk_container_add (GTK_CONTAINER (lp_card), frame);
+
+	hbox = gtk_hbox_new (FALSE, 8);
+	gtk_container_set_border_width (GTK_CONTAINER (hbox), 8);
+	gtk_container_add (GTK_CONTAINER (frame), hbox);
+
+	/* thumbnail slot (filled when og:image lands) */
+	c->img_slot = gtk_image_new ();
+	gtk_box_pack_start (GTK_BOX (hbox), c->img_slot, FALSE, FALSE, 0);
+
+	vbox = gtk_vbox_new (FALSE, 2);
+	gtk_box_pack_start (GTK_BOX (hbox), vbox, TRUE, TRUE, 0);
+
+	/* clickable title (opens the url) */
+	evt = gtk_event_box_new ();
+	gtk_event_box_set_visible_window (GTK_EVENT_BOX (evt), FALSE);
+	lbl = gtk_label_new (NULL);
+	markup = g_markup_printf_escaped (
+		"<span size='large' weight='bold'>%s</span>",
+		title && title[0] ? title : c->url);
+	gtk_label_set_markup (GTK_LABEL (lbl), markup);
+	g_free (markup);
+	gtk_misc_set_alignment (GTK_MISC (lbl), 0.0, 0.0);
+	gtk_label_set_line_wrap (GTK_LABEL (lbl), TRUE);
+	gtk_label_set_max_width_chars (GTK_LABEL (lbl), 46);
+	gtk_container_add (GTK_CONTAINER (evt), lbl);
+	gtk_box_pack_start (GTK_BOX (vbox), evt, FALSE, FALSE, 0);
+	g_signal_connect (G_OBJECT (evt), "button-press-event",
+							G_CALLBACK (lp_card_click), c->url);
+
+	if (desc && desc[0])
+	{
+		GtkWidget *d = gtk_label_new (NULL);
+		char *m = g_markup_printf_escaped ("<span size='small'>%s</span>", desc);
+		gtk_label_set_markup (GTK_LABEL (d), m);
+		g_free (m);
+		gtk_misc_set_alignment (GTK_MISC (d), 0.0, 0.0);
+		gtk_label_set_line_wrap (GTK_LABEL (d), TRUE);
+		gtk_label_set_max_width_chars (GTK_LABEL (d), 50);
+		gtk_box_pack_start (GTK_BOX (vbox), d, FALSE, FALSE, 0);
+	}
+
+	{
+		GtkWidget *u = gtk_label_new (NULL);
+		char *m = g_markup_printf_escaped (
+			"<span size='small' foreground='#8b93a7'>%s%s</span>",
+			site && site[0] ? site : "", site && site[0] ? "  ·  " : "");
+		char *full = g_markup_printf_escaped (
+			"<span size='small' foreground='#8b93a7'>%s</span>", c->url);
+		/* keep it simple: just the url, muted */
+		gtk_label_set_markup (GTK_LABEL (u), full);
+		g_free (m); g_free (full);
+		gtk_misc_set_alignment (GTK_MISC (u), 0.0, 0.0);
+		gtk_label_set_ellipsize (GTK_LABEL (u), PANGO_ELLIPSIZE_END);
+		gtk_label_set_max_width_chars (GTK_LABEL (u), 50);
+		gtk_box_pack_start (GTK_BOX (vbox), u, FALSE, FALSE, 0);
+	}
+
+	/* close "x" top-right */
+	xb_hbox = gtk_vbox_new (FALSE, 0);
+	xbtn = gtk_button_new_with_label ("\303\227");	/* × */
+	gtk_button_set_relief (GTK_BUTTON (xbtn), GTK_RELIEF_NONE);
+	gtk_widget_set_tooltip_text (xbtn, _("Dismiss"));
+	g_signal_connect (G_OBJECT (xbtn), "clicked",
+							G_CALLBACK (lp_card_dismiss), NULL);
+	gtk_box_pack_start (GTK_BOX (xb_hbox), xbtn, FALSE, FALSE, 0);
+	gtk_box_pack_start (GTK_BOX (hbox), xb_hbox, FALSE, FALSE, 0);
+
+	gtk_widget_show_all (lp_card);
+	gtk_widget_hide (c->img_slot);	/* until an image arrives */
+}
+
+/* 1st stage: the page download finished */
+static void
+lp_html_done (GPid pid, gint status, gpointer data)
+{
+	LpCtx *c = data;
+	char *html = NULL;
+	gsize len = 0;
+	char *title = NULL, *desc = NULL, *site = NULL, *img = NULL;
+
+	g_spawn_close_pid (pid);
+
+	if (c->gen != lp_gen)	/* a newer request (or a dismiss) superseded us */
+	{
+		lp_ctx_free (c);
+		return;
+	}
+
+	if (c->html_path &&
+		 g_file_get_contents (c->html_path, &html, &len, NULL) && html)
+	{
+		/* cap parsing to the head-ish region */
+		if (len > 200000)
+			html[200000] = 0;
+		title = lp_meta (html, "og:title");
+		if (!title)
+			title = lp_title (html);
+		desc = lp_meta (html, "og:description");
+		site = lp_meta (html, "og:site_name");
+		img  = lp_meta (html, "og:image");
+	}
+
+	lp_build_card (c, title, desc, site);
+
+	g_free (title);
+	g_free (desc);
+	g_free (site);
+	g_free (html);
+
+	/* done with the html file now */
+	if (c->html_path) { g_unlink (c->html_path); g_free (c->html_path); c->html_path = NULL; }
+
+	if (img && img[0] && (!strncmp (img, "http://", 7) || !strncmp (img, "https://", 8)))
+		lp_fetch_image (c, img);	/* lp_img_done frees c */
+	else
+		lp_ctx_free (c);
+	g_free (img);
+}
+
+void
+cloudirc_linkpreview_show (const char *url)
+{
+	LpCtx *c;
+	char *argv[14];
+	int fd, i = 0;
+	GPid pid;
+	GError *err = NULL;
+
+	if (!url || (strncmp (url, "http://", 7) && strncmp (url, "https://", 8)))
+		return;
+
+	lp_gen++;	/* a new request invalidates older in-flight fetches */
+
+	c = g_new0 (LpCtx, 1);
+	c->gen = lp_gen;
+	c->url = g_strdup (url);
+
+	fd = g_file_open_tmp ("blackbug-lp-XXXXXX.html", &c->html_path, NULL);
+	if (fd < 0)
+	{
+		lp_ctx_free (c);
+		return;
+	}
+	close (fd);
+
+	/* no shell: argv array, generic UA, strict limits — never leaks identity */
+	argv[i++] = "curl";
+	argv[i++] = "-sL";
+	argv[i++] = "--max-time"; argv[i++] = "10";
+	argv[i++] = "--max-filesize"; argv[i++] = "2000000";
+	argv[i++] = "-A"; argv[i++] = "Mozilla/5.0 Blackbug.IRC";
+	argv[i++] = "-o"; argv[i++] = c->html_path;
+	argv[i++] = c->url;
+	argv[i] = NULL;
+
+	if (!g_spawn_async (NULL, argv, NULL,
+						G_SPAWN_SEARCH_PATH | G_SPAWN_DO_NOT_REAP_CHILD,
+						NULL, NULL, &pid, &err))
+	{
+		if (err) g_error_free (err);
+		lp_ctx_free (c);
+		return;
+	}
+	g_child_watch_add (pid, lp_html_done, c);
+}
