@@ -35,6 +35,7 @@
 #include "hexchat.h"
 #include "cfgfiles.h"
 #include "chanopt.h"
+#include "cloudirc-crypt.h"
 #include "plugin.h"
 #include "fe.h"
 #include "server.h"
@@ -202,10 +203,20 @@ scrollback_save (session *sess, char *text, time_t stamp)
 	else
 		buf = g_strdup_printf ("T %" G_GINT64_FORMAT " ", (gint64)stamp);
 
-	g_output_stream_write (ostream, buf, strlen (buf), NULL, NULL);
-	g_output_stream_write (ostream, text, strlen (text), NULL, NULL);
-	if (!g_str_has_suffix (text, "\n"))
-		g_output_stream_write (ostream, "\n", 1, NULL, NULL);
+	/* CloudIRC: encrypt the message field at rest when a key is configured.
+	 * The "T <stamp> " prefix stays plaintext so the format + shrink logic are
+	 * unchanged; only the text becomes an "@E@..." token. */
+	{
+		char *enc = cloudirc_encrypt (text);
+		const char *outtext = enc ? enc : text;
+
+		g_output_stream_write (ostream, buf, strlen (buf), NULL, NULL);
+		g_output_stream_write (ostream, outtext, strlen (outtext), NULL, NULL);
+		if (!g_str_has_suffix (outtext, "\n"))
+			g_output_stream_write (ostream, "\n", 1, NULL, NULL);
+
+		g_free (enc);
+	}
 
 	g_free (buf);
 	g_object_unref (ostream);
@@ -290,16 +301,35 @@ scrollback_load (session *sess)
 				text = strchr (buf + 3, ' ');
 				if (text && text[1])
 				{
-					if (prefs.hex_text_stripcolor_replay)
+					/* CloudIRC: decrypt an "@E@..." token back to the message;
+					 * NULL means a legacy plaintext line (unchanged path). */
+					char *dec = cloudirc_decrypt (text + 1);
+
+					if (dec)
 					{
-						text = strip_color (text + 1, -1, STRIP_COLOR);
+						if (prefs.hex_text_stripcolor_replay)
+						{
+							char *s = strip_color (dec, -1, STRIP_COLOR);
+							fe_print_text (sess, s, stamp, TRUE);
+							g_free (s);
+						}
+						else
+							fe_print_text (sess, dec, stamp, TRUE);
+						g_free (dec);
 					}
-
-					fe_print_text (sess, text, stamp, TRUE);
-
-					if (prefs.hex_text_stripcolor_replay)
+					else
 					{
-						g_free (text);
+						if (prefs.hex_text_stripcolor_replay)
+						{
+							text = strip_color (text + 1, -1, STRIP_COLOR);
+						}
+
+						fe_print_text (sess, text, stamp, TRUE);
+
+						if (prefs.hex_text_stripcolor_replay)
+						{
+							g_free (text);
+						}
 					}
 				}
 				else
