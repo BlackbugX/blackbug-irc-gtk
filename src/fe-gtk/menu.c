@@ -362,9 +362,24 @@ static void
 menu_quick_item_with_callback (void *callback, char *label, GtkWidget * menu,
 										 void *arg)
 {
-	GtkWidget *item;
+	GtkWidget *item, *img;
+	/* CloudIRC: give these (channel menu, URL menu, usermenu edit) a line icon */
+	GdkPixbuf *lpb = (label && label[0]) ?
+		cloudirc_ui_icon (menu_item_icon_key (label), 16) : NULL;
 
-	item = gtk_menu_item_new_with_label (label);
+	if (lpb)
+	{
+		item = gtk_image_menu_item_new_with_label (label);
+		img = gtk_image_new_from_pixbuf (lpb);
+		g_object_unref (lpb);
+		gtk_image_menu_item_set_image ((GtkImageMenuItem *) item, img);
+#if GTK_CHECK_VERSION(2,16,0)
+		gtk_image_menu_item_set_always_show_image ((GtkImageMenuItem *) item, TRUE);
+#endif
+	}
+	else
+		item = gtk_menu_item_new_with_label (label);
+
 	gtk_menu_shell_append (GTK_MENU_SHELL (menu), item);
 	g_signal_connect (G_OBJECT (item), "activate",
 							G_CALLBACK (callback), arg);
@@ -389,7 +404,25 @@ menu_quick_sub (char *name, GtkWidget *menu, GtkWidget **sub_item_ret, int flags
 	}
 	else
 	{
-		if (flags & XCMENU_MNEMONIC)
+		/* CloudIRC: line icon on submenu parents (Operator Actions, Kick/Ban,
+		 * CTCP, the nick submenu...) */
+		GdkPixbuf *lpb = name[0] ? cloudirc_ui_icon (menu_item_icon_key (name), 16) : NULL;
+
+		if (lpb)
+		{
+			GtkWidget *img;
+			if (flags & XCMENU_MNEMONIC)
+				sub_item = gtk_image_menu_item_new_with_mnemonic (name);
+			else
+				sub_item = gtk_image_menu_item_new_with_label (name);
+			img = gtk_image_new_from_pixbuf (lpb);
+			g_object_unref (lpb);
+			gtk_image_menu_item_set_image ((GtkImageMenuItem *) sub_item, img);
+#if GTK_CHECK_VERSION(2,16,0)
+			gtk_image_menu_item_set_always_show_image ((GtkImageMenuItem *) sub_item, TRUE);
+#endif
+		}
+		else if (flags & XCMENU_MNEMONIC)
 			sub_item = gtk_menu_item_new_with_mnemonic (name);
 		else
 			sub_item = gtk_menu_item_new_with_label (name);
