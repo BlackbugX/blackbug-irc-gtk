@@ -39,6 +39,41 @@
 #include "pixmaps.h"
 #include "userlistgui.h"
 #include "fkeys.h"
+#include "cloudirc-avatar.h"
+
+#define CLOUDIRC_ULIST_AVATAR_PX 22
+
+/* If this user is on IRCCloud and their avatar is cached, return a small scaled
+ * copy for the userlist icon column (caller unrefs). Otherwise warm the cache
+ * (async fetch) and return NULL so the status icon is used; the avatar then
+ * shows next time the row is (re)built. */
+static GdkPixbuf *
+cloudirc_ulist_avatar (struct User *user)
+{
+	const char *at;
+	char *ident, *uid;
+	GdkPixbuf *full, *scaled;
+
+	if (!user || !user->hostname || !user->hostname[0])
+		return NULL;
+
+	at = strchr (user->hostname, '@');
+	ident = at ? g_strndup (user->hostname, at - user->hostname)
+			   : g_strdup (user->hostname);
+	uid = cloudirc_irccloud_uid (ident);
+	g_free (ident);
+	if (!uid)
+		return NULL;
+
+	full = cloudirc_avatar_get (uid, NULL, NULL);	/* NULL warms the cache */
+	g_free (uid);
+	if (!full)
+		return NULL;
+
+	scaled = gdk_pixbuf_scale_simple (full, CLOUDIRC_ULIST_AVATAR_PX,
+									  CLOUDIRC_ULIST_AVATAR_PX, GDK_INTERP_BILINEAR);
+	return scaled;
+}
 
 enum
 {
@@ -336,9 +371,18 @@ fe_userlist_insert (session *sess, struct User *newuser, gboolean sel)
 {
 	GtkTreeModel *model = GTK_TREE_MODEL(sess->res->user_model);
 	GdkPixbuf *pix = get_user_icon (sess->server, newuser);
+	GdkPixbuf *avatar = NULL;	/* CloudIRC: IRCCloud avatar (owned, unref below) */
 	GtkTreeIter iter;
 	char *nick;
 	int nick_color = 0;
+
+	/* show the IRCCloud avatar in the icon column when we have one cached */
+	if (prefs.hex_gui_ulist_icons)
+	{
+		avatar = cloudirc_ulist_avatar (newuser);
+		if (avatar)
+			pix = avatar;
+	}
 
 	if (prefs.hex_away_track && newuser->away)
 		nick_color = COL_AWAY;
@@ -369,6 +413,9 @@ fe_userlist_insert (session *sess, struct User *newuser, gboolean sel)
 	{
 		g_free (nick);
 	}
+
+	if (avatar)
+		g_object_unref (avatar);	/* the store took its own ref */
 
 	/* is it me? */
 	if (newuser->me && sess->gui->nick_box)

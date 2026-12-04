@@ -2,6 +2,7 @@ hexchat_gtk_sources = [
   'ascii.c',
   'banlist.c',
   'chanlist.c',
+  'cloudirc-avatar.c',
   'cloudirc-splash.c',
   'cloudirc-themes.c',
   'cloudirc-whois.c',
@@ -83,7 +84,7 @@ if host_machine.system() == 'windows'
   hexchat_gtk_ldflags += '-Wl,-e,mainCRTStartup'
 endif
 
-executable('cloudirc',
+executable('blackbug-irc',
   sources:  resources + hexchat_gtk_sources,
   dependencies: hexchat_gtk_deps,
   c_args: hexchat_gtk_cflags,

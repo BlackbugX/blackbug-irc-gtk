@@ -429,11 +429,13 @@ fe_set_title (session *sess)
 		break;
 	default:
 	def:
-		g_snprintf (tbuf, sizeof (tbuf), _(DISPLAY_NAME));
+		g_snprintf (tbuf, sizeof (tbuf), "%s" BRAND_WATERMARK, _(DISPLAY_NAME));
 		gtk_window_set_title (GTK_WINDOW (sess->gui->window), tbuf);
 		return;
 	}
 
+	/* CloudIRC/Blackbug.IRC: brand watermark on the main window title */
+	g_strlcat (tbuf, BRAND_WATERMARK, sizeof (tbuf));
 	gtk_window_set_title (GTK_WINDOW (sess->gui->window), tbuf);
 }
 

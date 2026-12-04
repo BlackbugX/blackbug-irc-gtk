@@ -22,7 +22,9 @@
 
 #include "config.h"
 
-#define DISPLAY_NAME "CloudIRC"
+#define DISPLAY_NAME "Blackbug.IRC"
+/* brand watermark appended to the main window title (like Blackbug.IRC Neo) */
+#define BRAND_WATERMARK " \342\200\224 \320\262\342\204\223\316\261\302\242\320\272\320\262\317\205g.org \360\237\220\236"
 
 #ifndef WIN32
 #include <sys/types.h>

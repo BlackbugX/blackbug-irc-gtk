@@ -66,8 +66,16 @@ cloudirc_splash_show (void)
 
 	title = gtk_label_new (NULL);
 	gtk_label_set_markup (GTK_LABEL (title),
-		"<span foreground='#e6e8ef' size='xx-large' weight='bold'>CloudIRC</span>");
+		"<span foreground='#e6e8ef' size='xx-large' weight='bold'>\360\237\220\236 Blackbug.IRC</span>");
 	gtk_box_pack_start (GTK_BOX (box), title, FALSE, FALSE, 0);
+
+	{
+		GtkWidget *wm = gtk_label_new (NULL);
+		gtk_label_set_markup (GTK_LABEL (wm),
+			"<span foreground='#8b93a7' size='small'>"
+			"\342\200\224 \320\262\342\204\223\316\261\302\242\320\272\320\262\317\205g.org \360\237\220\236</span>");
+		gtk_box_pack_start (GTK_BOX (box), wm, FALSE, FALSE, 0);
+	}
 
 	q = splash_quotes[g_random_int_range (0, G_N_ELEMENTS (splash_quotes))];
 	markup = g_markup_printf_escaped (

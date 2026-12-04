@@ -16,6 +16,31 @@
 #include "maingui.h"
 #include "gtkutil.h"
 #include "palette.h"
+#include "cloudirc-avatar.h"
+
+#define WHOIS_AVATAR_PX 72
+
+/* set a square, scaled avatar on the card's image (called sync if cached, or
+ * async when the download lands) */
+static void
+whois_avatar_ready (const char *uid, GdkPixbuf *pix, gpointer user)
+{
+	GtkWidget *img = user;	/* ref was taken by the requester */
+
+	(void) uid;
+	if (pix && GTK_IS_IMAGE (img))
+	{
+		GdkPixbuf *s = gdk_pixbuf_scale_simple (pix, WHOIS_AVATAR_PX,
+												WHOIS_AVATAR_PX, GDK_INTERP_BILINEAR);
+		if (s)
+		{
+			gtk_image_set_from_pixbuf (GTK_IMAGE (img), s);
+			g_object_unref (s);
+			gtk_widget_show (img);
+		}
+	}
+	g_object_unref (img);
+}
 
 /* add "<label>  <value>" as a row; skip entirely when value is empty */
 static void
@@ -69,6 +94,25 @@ fe_whois_card (server *serv, struct whois_card_info *info)
 	content = gtk_dialog_get_content_area (GTK_DIALOG (dialog));
 	vbox = gtk_vbox_new (FALSE, 8);
 	gtk_container_add (GTK_CONTAINER (content), vbox);
+
+	/* IRCCloud avatar (if this user has an uid/sid ident) — fetched async */
+	{
+		char *uid = cloudirc_irccloud_uid (info->user);
+		if (uid)
+		{
+			GtkWidget *img = gtk_image_new ();
+			GdkPixbuf *pix;
+
+			gtk_box_pack_start (GTK_BOX (vbox), img, FALSE, FALSE, 0);
+			pix = cloudirc_avatar_get (uid, whois_avatar_ready, g_object_ref (img));
+			if (pix)
+			{
+				/* cache hit: set now; the callback won't fire, so drop our ref */
+				whois_avatar_ready (uid, pix, img);	/* unrefs the ref we took */
+			}
+			g_free (uid);
+		}
+	}
 
 	/* big nick heading, tinted with its own hash colour-ish accent */
 	title = gtk_label_new (NULL);

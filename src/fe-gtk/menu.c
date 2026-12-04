@@ -1762,7 +1762,7 @@ menu_about (GtkWidget *wid, gpointer sess)
 	gtk_about_dialog_set_website (dialog, "https://blackbug.org");
 	gtk_about_dialog_set_website_label (dialog, "blackbug.org");
 	gtk_about_dialog_set_logo (dialog, pix_hexchat);
-	gtk_about_dialog_set_copyright (dialog, "CloudIRC \342\200\224 a fork of HexChat \302\251 Blackbug\nHexChat: \302\251 1998-2010 Peter \305\275elezn\303\275, \302\251 2009-2014 Berke Viktor");
+	gtk_about_dialog_set_copyright (dialog, "\342\200\224 \320\262\342\204\223\316\261\302\242\320\272\320\262\317\205g.org \360\237\220\236   a fork of HexChat \302\251 Blackbug\nHexChat: \302\251 1998-2010 Peter \305\275elezn\303\275, \302\251 2009-2014 Berke Viktor");
 	gtk_about_dialog_set_comments (dialog, comment);
 
 	gtk_window_set_transient_for (GTK_WINDOW(dialog), GTK_WINDOW(parent_window));
@@ -1781,7 +1781,7 @@ static void menu_theme_lilac    (GtkWidget *w, gpointer d) { cloudirc_theme_appl
 static void menu_theme_sakura   (GtkWidget *w, gpointer d) { cloudirc_theme_apply (4); }
 
 static struct mymenu mymenu[] = {
-	{N_("_CloudIRC"), 0, 0, M_NEWMENU, MENU_ID_HEXCHAT, 0, 1},
+	{N_("_Blackbug.IRC"), 0, 0, M_NEWMENU, MENU_ID_HEXCHAT, 0, 1},
 	{N_("Network Li_st"), menu_open_server_list, (char *)&pix_book, M_MENUPIX, 0, 0, 1, GDK_KEY_s},
 	{0, 0, 0, M_SEP, 0, 0, 0},
 
