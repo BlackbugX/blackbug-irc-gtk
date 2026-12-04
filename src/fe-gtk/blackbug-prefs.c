@@ -11,6 +11,7 @@
 #include "../common/hexchat.h"
 #include "../common/hexchatc.h"
 #include "../common/cfgfiles.h"
+#include "../common/util.h"	/* ELLIPSIS */
 #include "fe-gtk.h"
 #include "pixmaps.h"
 #include "blackbug-icons.h"
@@ -70,6 +71,66 @@ lock_now_cb (GtkWidget *btn, gpointer d)
 	blackbug_lock_gate ();	/* re-lock; returns on unlock */
 	if (prefs_win)
 		gtk_widget_show (prefs_win);
+}
+
+/* --- backup / restore the whole config dir as a .tar.gz --- */
+static void
+prefs_export_cb (GtkWidget *btn, gpointer d)
+{
+	GtkWidget *dlg;
+
+	save_config ();	/* flush current settings first */
+	dlg = gtk_file_chooser_dialog_new (_("Export Blackbug Settings"),
+		GTK_WINDOW (prefs_win), GTK_FILE_CHOOSER_ACTION_SAVE,
+		GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
+		GTK_STOCK_SAVE, GTK_RESPONSE_ACCEPT, NULL);
+	gtk_file_chooser_set_do_overwrite_confirmation (GTK_FILE_CHOOSER (dlg), TRUE);
+	gtk_file_chooser_set_current_name (GTK_FILE_CHOOSER (dlg),
+									   "blackbug-irc-settings.tar.gz");
+
+	if (gtk_dialog_run (GTK_DIALOG (dlg)) == GTK_RESPONSE_ACCEPT)
+	{
+		char *file = gtk_file_chooser_get_filename (GTK_FILE_CHOOSER (dlg));
+		char *parent = g_path_get_dirname (get_xdir ());	/* ~/.config */
+		char *base = g_path_get_basename (get_xdir ());		/* blackbug-irc */
+		char *argv[] = { "tar", "czf", file, "-C", parent,
+						 "--exclude=logs", "--exclude=scrollback", base, NULL };
+		g_spawn_sync (NULL, argv, NULL, G_SPAWN_SEARCH_PATH,
+					  NULL, NULL, NULL, NULL, NULL, NULL);
+		g_free (file);
+		g_free (parent);
+		g_free (base);
+	}
+	gtk_widget_destroy (dlg);
+}
+
+static void
+prefs_import_cb (GtkWidget *btn, gpointer d)
+{
+	GtkWidget *dlg = gtk_file_chooser_dialog_new (_("Restore Blackbug Settings"),
+		GTK_WINDOW (prefs_win), GTK_FILE_CHOOSER_ACTION_OPEN,
+		GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
+		GTK_STOCK_OPEN, GTK_RESPONSE_ACCEPT, NULL);
+
+	if (gtk_dialog_run (GTK_DIALOG (dlg)) == GTK_RESPONSE_ACCEPT)
+	{
+		char *file = gtk_file_chooser_get_filename (GTK_FILE_CHOOSER (dlg));
+		char *parent = g_path_get_dirname (get_xdir ());
+		char *argv[] = { "tar", "xzf", file, "-C", parent, NULL };
+		GtkWidget *msg;
+
+		g_spawn_sync (NULL, argv, NULL, G_SPAWN_SEARCH_PATH,
+					  NULL, NULL, NULL, NULL, NULL, NULL);
+		g_free (file);
+		g_free (parent);
+
+		msg = gtk_message_dialog_new (GTK_WINDOW (prefs_win),
+			GTK_DIALOG_MODAL, GTK_MESSAGE_INFO, GTK_BUTTONS_OK,
+			"Settings restored.\n\nRestart Blackbug.IRC for them to take effect.");
+		gtk_dialog_run (GTK_DIALOG (msg));
+		gtk_widget_destroy (msg);
+	}
+	gtk_widget_destroy (dlg);
 }
 
 void
@@ -138,6 +199,21 @@ blackbug_prefs_show (void)
 		gtk_button_set_relief (GTK_BUTTON (lk), GTK_RELIEF_NONE);
 		g_signal_connect (lk, "clicked", G_CALLBACK (lock_now_cb), NULL);
 		gtk_box_pack_start (GTK_BOX (vbox), lk, FALSE, FALSE, 0);
+	}
+
+	/* --- Backup & Restore --- */
+	section (vbox, _("Backup & Restore"));
+	row = gtk_hbox_new (FALSE, 6);
+	gtk_box_pack_start (GTK_BOX (vbox), row, FALSE, FALSE, 0);
+	{
+		GtkWidget *ex = gtk_button_new_with_label (_("Export Settings" ELLIPSIS));
+		GtkWidget *im = gtk_button_new_with_label (_("Restore Settings" ELLIPSIS));
+		gtk_button_set_relief (GTK_BUTTON (ex), GTK_RELIEF_NONE);
+		gtk_button_set_relief (GTK_BUTTON (im), GTK_RELIEF_NONE);
+		g_signal_connect (ex, "clicked", G_CALLBACK (prefs_export_cb), NULL);
+		g_signal_connect (im, "clicked", G_CALLBACK (prefs_import_cb), NULL);
+		gtk_box_pack_start (GTK_BOX (row), ex, FALSE, FALSE, 0);
+		gtk_box_pack_start (GTK_BOX (row), im, FALSE, FALSE, 0);
 	}
 
 	/* --- close --- */
