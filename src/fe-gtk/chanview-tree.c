@@ -143,6 +143,80 @@ cv_tree_search_icon_cb (GtkEntry *entry, gint pos, GdkEvent *event, gpointer d)
 }
 #endif
 
+/* CloudIRC: draw our OWN white connector lines from each network down to its
+ * channels. GTK2's built-in tree lines are a text/base midpoint (always grey),
+ * so we disable those and paint crisp white elbows here instead. */
+static gboolean
+cv_tree_lines_expose (GtkWidget *view, GdkEventExpose *ev, gpointer unused)
+{
+	GtkTreeView *tv = GTK_TREE_VIEW (view);
+	GtkTreeModel *m = gtk_tree_view_get_model (tv);
+	GdkWindow *bin = gtk_tree_view_get_bin_window (tv);
+	GtkTreeViewColumn *c0 = gtk_tree_view_get_column (tv, 0);
+	GtkTreeIter parent;
+	cairo_t *cr;
+	int exp = 12, hsep = 2;
+
+	if (ev->window != bin || !m || !c0)
+		return FALSE;
+
+	gtk_widget_style_get (view, "expander-size", &exp,
+						  "horizontal-separator", &hsep, NULL);
+
+	cr = gdk_cairo_create (bin);
+	cairo_set_source_rgba (cr, 1, 1, 1, 0.9);	/* white connectors */
+	cairo_set_line_width (cr, 1.0);
+	cairo_set_line_cap (cr, CAIRO_LINE_CAP_ROUND);
+
+	if (gtk_tree_model_get_iter_first (m, &parent))
+	{
+		do
+		{
+			GtkTreePath *ppath = gtk_tree_model_get_path (m, &parent);
+			GtkTreeIter child;
+
+			if (gtk_tree_view_row_expanded (tv, ppath)
+				&& gtk_tree_model_iter_children (m, &child, &parent))
+			{
+				GdkRectangle prect, crect, cell;
+				int vx = -1, top = -1, last_mid = -1;
+
+				gtk_tree_view_get_background_area (tv, ppath, NULL, &prect);
+				top = prect.y + prect.height / 2;	/* from the parent's centre */
+
+				do
+				{
+					GtkTreePath *cpath = gtk_tree_model_get_path (m, &child);
+					int mid;
+
+					gtk_tree_view_get_background_area (tv, cpath, NULL, &crect);
+					gtk_tree_view_get_cell_area (tv, cpath, c0, &cell);
+					mid = crect.y + crect.height / 2;
+					vx = cell.x - exp / 2 - 2;	/* spine in the indent gutter */
+
+					cairo_move_to (cr, vx + 0.5, mid + 0.5);
+					cairo_line_to (cr, cell.x - 2 + 0.5, mid + 0.5);	/* elbow */
+					last_mid = mid;
+					gtk_tree_path_free (cpath);
+				}
+				while (gtk_tree_model_iter_next (m, &child));
+
+				if (vx >= 0 && last_mid >= 0)
+				{
+					cairo_move_to (cr, vx + 0.5, top + 0.5);		/* vertical spine */
+					cairo_line_to (cr, vx + 0.5, last_mid + 0.5);
+				}
+				cairo_stroke (cr);
+			}
+			gtk_tree_path_free (ppath);
+		}
+		while (gtk_tree_model_iter_next (m, &parent));
+	}
+
+	cairo_destroy (cr);
+	return FALSE;
+}
+
 static void
 cv_tree_init (chanview *cv)
 {
@@ -196,16 +270,11 @@ cv_tree_init (chanview *cv)
 	gtk_widget_set_can_focus (view, FALSE);
 	gtk_tree_view_set_headers_visible (GTK_TREE_VIEW (view), FALSE);
 
-	/* CloudIRC: always show the network->channel guide lines, like Neo, and
-	 * tint the tree foreground light so the lines are visible on dark themes
-	 * (channel names keep their own hash colour via COL_ATTR). */
-	gtk_tree_view_set_enable_tree_lines (GTK_TREE_VIEW (view), TRUE);
-	{
-		GdkColor line_col;
-		gdk_color_parse ("#ffffff", &line_col);
-		gtk_widget_modify_fg (view, GTK_STATE_NORMAL, &line_col);
-		gtk_widget_modify_text (view, GTK_STATE_NORMAL, &line_col);
-	}
+	/* CloudIRC: draw our own WHITE network->channel connector lines (GTK2's
+	 * built-in tree lines are always a grey text/base midpoint). */
+	gtk_tree_view_set_enable_tree_lines (GTK_TREE_VIEW (view), FALSE);
+	g_signal_connect_after (G_OBJECT (view), "expose-event",
+							G_CALLBACK (cv_tree_lines_expose), NULL);
 
 	/* Indented channels with no server looks silly, but we still want expanders */
 	if (!prefs.hex_gui_tab_server)

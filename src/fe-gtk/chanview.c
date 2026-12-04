@@ -482,24 +482,14 @@ chan_move_family (chan *ch, int delta)
 
 /* ---- CloudIRC: blink a channel name while a mention is unread ---- */
 
+/* a gentle pulse: the name stays red but its opacity eases up and down, like a
+ * soft glow, instead of a hard on/off blink. */
+#define BLINK_FRAMES 20			/* frames per full pulse */
+#define BLINK_INTERVAL 70		/* ms per frame (~1.4s per cycle) */
+
 static GSList *blink_list = NULL;	/* chans currently blinking */
 static guint blink_timer = 0;
-static gboolean blink_phase = FALSE;
-static PangoAttrList *blink_attr = NULL;	/* the "on" colour (bold red) */
-
-static PangoAttrList *
-blink_get_attr (void)
-{
-	if (!blink_attr)
-	{
-		blink_attr = pango_attr_list_new ();
-		pango_attr_list_insert (blink_attr,
-			pango_attr_foreground_new (0xf2f2, 0x4040, 0x4f4f));	/* red */
-		pango_attr_list_insert (blink_attr,
-			pango_attr_weight_new (PANGO_WEIGHT_BOLD));
-	}
-	return blink_attr;
-}
+static int blink_frame = 0;
 
 static void
 chan_apply_attr (chan *ch, PangoAttrList *list)
@@ -508,22 +498,41 @@ chan_apply_attr (chan *ch, PangoAttrList *list)
 	ch->cv->func_set_color (ch, list);
 }
 
+/* build the pulse colour for a 0..1 intensity (eased) */
+static PangoAttrList *
+blink_frame_attr (double t)
+{
+	PangoAttrList *al = pango_attr_list_new ();
+	guint16 a = (guint16) ((0.30 + 0.70 * t) * 65535);	/* 30%..100% opacity */
+
+	pango_attr_list_insert (al, pango_attr_foreground_new (0xffff, 0x4a4a, 0x5a5a));
+	pango_attr_list_insert (al, pango_attr_foreground_alpha_new (a));
+	pango_attr_list_insert (al, pango_attr_weight_new (PANGO_WEIGHT_BOLD));
+	return al;
+}
+
 static gboolean
 blink_tick (gpointer unused)
 {
 	GSList *l;
+	PangoAttrList *al;
+	int half = BLINK_FRAMES / 2;
+	double t;
 
-	blink_phase = !blink_phase;
-	for (l = blink_list; l; l = l->next)
-	{
-		chan *ch = l->data;
-		chan_apply_attr (ch, blink_phase ? blink_get_attr () : ch->blink_saved);
-	}
 	if (!blink_list)
 	{
 		blink_timer = 0;
 		return G_SOURCE_REMOVE;
 	}
+
+	blink_frame = (blink_frame + 1) % BLINK_FRAMES;
+	t = (blink_frame <= half) ? (double) blink_frame / half
+							  : (double) (BLINK_FRAMES - blink_frame) / half;
+
+	al = blink_frame_attr (t);
+	for (l = blink_list; l; l = l->next)
+		chan_apply_attr (l->data, al);	/* store takes its own ref */
+	pango_attr_list_unref (al);
 	return G_SOURCE_CONTINUE;
 }
 
@@ -534,7 +543,7 @@ blink_start (chan *ch)
 
 	if (ch->blinking)
 		return;
-	/* remember the resting colour so we can blink back to it */
+	/* remember the resting colour so we can fade back to it */
 	gtk_tree_model_get (GTK_TREE_MODEL (ch->cv->store), &ch->iter,
 						COL_ATTR, &cur, -1);	/* owns a ref (boxed) */
 	ch->blink_saved = cur;
@@ -542,9 +551,8 @@ blink_start (chan *ch)
 	blink_list = g_slist_prepend (blink_list, ch);
 	if (!blink_timer)
 	{
-		blink_phase = TRUE;
-		blink_timer = g_timeout_add (520, blink_tick, NULL);
-		blink_tick (NULL);	/* light up immediately */
+		blink_frame = 0;
+		blink_timer = g_timeout_add (BLINK_INTERVAL, blink_tick, NULL);
 	}
 }
 
@@ -571,12 +579,13 @@ blink_stop (chan *ch)
 void
 chan_set_color (chan *ch, PangoAttrList *list)
 {
-	/* while blinking, keep the latest resting colour up to date */
-	if (ch->blinking && list != blink_attr)
+	/* while fading, let the timer own the display; just track the resting colour */
+	if (ch->blinking)
 	{
 		if (ch->blink_saved)
 			pango_attr_list_unref (ch->blink_saved);
 		ch->blink_saved = list ? pango_attr_list_ref (list) : NULL;
+		return;
 	}
 	chan_apply_attr (ch, list);
 }
