@@ -162,7 +162,7 @@ blackbug_prefs_show (void)
 	section (vbox, _("Theme"));
 	row = gtk_hbox_new (FALSE, 6);
 	gtk_box_pack_start (GTK_BOX (vbox), row, FALSE, FALSE, 0);
-	for (i = 0; i < 5; i++)
+	for (i = 0; i < BLACKBUG_THEME_COUNT; i++)
 	{
 		const char *name = blackbug_theme_name (i);
 		GtkWidget *b;

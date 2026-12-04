@@ -6,7 +6,7 @@
 #ifndef BLACKBUG_THEMES_H
 #define BLACKBUG_THEMES_H
 
-#define BLACKBUG_THEME_COUNT 5
+#define BLACKBUG_THEME_COUNT 6
 
 /* the display name of theme `idx` (0..BLACKBUG_THEME_COUNT-1), or NULL */
 const char *blackbug_theme_name (int idx);

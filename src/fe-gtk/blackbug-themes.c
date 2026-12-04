@@ -40,6 +40,8 @@ static const CloudIRCTheme themes[BLACKBUG_THEME_COUNT] = {
 	/* proper dim pastel tones (the earlier near-white bg was too bright) */
 	{ "Lilac",    0xcabbe0, 0x2c2642, 0x6b3fd4, 0x5f5680, 0x5a27c8, 0x6b3fd4, 0x7d7299, 0x2c2642, 0xbaa6de, 0xb82a5a },
 	{ "Sakura",   0xe8b6c7, 0x3d2630, 0xc83c70, 0x835c67, 0xb82351, 0xc83c70, 0x9a7480, 0x3d2630, 0xe2a3bc, 0xaf2148 },
+	/* pure monochrome — black background, white text, grey accents */
+	{ "Black & White", 0x0a0a0a, 0xf2f2f2, 0xffffff, 0x9a9a9a, 0xffffff, 0xcfcfcf, 0x6f6f6f, 0x0a0a0a, 0xe6e6e6, 0xbbbbbb },
 };
 
 static void

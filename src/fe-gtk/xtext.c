@@ -1149,8 +1149,6 @@ xit:
 	x = xtext->buffer->indent - ((xtext->space_width + 1) / 2);
 	if (area->x <= x)
 		gtk_xtext_draw_sep (xtext, -1);
-
-	gtk_xtext_draw_watermark (xtext);
 }
 
 static gboolean
@@ -3941,6 +3939,10 @@ gtk_xtext_render_page (GtkXText * xtext)
 
 	/* draw the separator line */
 	gtk_xtext_draw_sep (xtext, -1);
+
+	/* Blackbug: the brand watermark — drawn ONCE here on the full-page render
+	 * (never on partial paints, which would stack copies as you type/scroll). */
+	gtk_xtext_draw_watermark (xtext);
 }
 
 void

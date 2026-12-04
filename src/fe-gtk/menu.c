@@ -1980,6 +1980,7 @@ static void menu_theme_nord     (GtkWidget *w, gpointer d) { blackbug_theme_appl
 static void menu_theme_forest   (GtkWidget *w, gpointer d) { blackbug_theme_apply (2); }
 static void menu_theme_lilac    (GtkWidget *w, gpointer d) { blackbug_theme_apply (3); }
 static void menu_theme_sakura   (GtkWidget *w, gpointer d) { blackbug_theme_apply (4); }
+static void menu_theme_mono     (GtkWidget *w, gpointer d) { blackbug_theme_apply (5); }
 
 static struct mymenu mymenu[] = {
 	{"\360\237\220\236", 0, 0, M_NEWMENU, MENU_ID_HEXCHAT, 0, 1},	/* 🐞 brand menu */
@@ -2083,6 +2084,7 @@ static struct mymenu mymenu[] = {
 		{N_("Forest"),   menu_theme_forest,   0, M_MENUITEM, 0, 0, 1},
 		{N_("Lilac"),    menu_theme_lilac,    0, M_MENUITEM, 0, 0, 1},
 		{N_("Sakura"),   menu_theme_sakura,   0, M_MENUITEM, 0, 0, 1},
+		{N_("Black & White"), menu_theme_mono, 0, M_MENUITEM, 0, 0, 1},
 
 	{N_("_Help"), 0, 0, M_NEWMENU, 0, 0, 1},	/* 74 */
 	{N_("_Contents"), menu_docs, GTK_STOCK_HELP, M_MENUSTOCK, 0, 0, 1, GDK_KEY_F1},
