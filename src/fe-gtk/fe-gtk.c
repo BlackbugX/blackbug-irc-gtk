@@ -343,7 +343,16 @@ fe_init (void)
 		"}\n"
 		"class \"GtkScrollbar\" style \"blackbug-flat\"\n"
 		"class \"GtkScrolledWindow\" style \"blackbug-flat\"\n"
-		"class \"GtkRange\" style \"blackbug-flat\"\n");
+		"class \"GtkRange\" style \"blackbug-flat\"\n"
+		/* tighter, single-line menu rows (kill the double-spacing gap) */
+		"style \"blackbug-menu\" {\n"
+		"  xthickness = 2\n"
+		"  ythickness = 0\n"
+		"  GtkMenuItem::horizontal-padding = 4\n"
+		"}\n"
+		"class \"GtkMenuItem\" style \"blackbug-menu\"\n"
+		"class \"GtkImageMenuItem\" style \"blackbug-menu\"\n"
+		"class \"GtkCheckMenuItem\" style \"blackbug-menu\"\n");
 
 	palette_load ();
 	blackbug_theme_load_saved ();	/* CloudIRC: override colors[] with the saved theme */

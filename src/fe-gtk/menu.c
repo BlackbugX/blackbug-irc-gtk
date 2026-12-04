@@ -60,6 +60,7 @@
 #include "blackbug-icons.h"
 #include "blackbug-avatar.h"
 #include "blackbug-mentions.h"
+#include "blackbug-splash.h"
 #include "plugingui.h"
 #include "search.h"
 #include "textgui.h"
@@ -1384,6 +1385,33 @@ menu_mentions (GtkWidget * wid, gpointer none)
 	blackbug_mentions_show ();
 }
 
+/* Blackbug: real in-app log out — hide the windows and re-show the app-lock
+ * screen (re-enter your password, reset, or quit). */
+static void
+menu_lock (GtkWidget * wid, gpointer none)
+{
+	GList *tops = gtk_window_list_toplevels (), *l, *hidden = NULL;
+
+	for (l = tops; l; l = l->next)
+	{
+		GtkWidget *win = l->data;
+		if (GTK_IS_WINDOW (win)
+			&& gtk_window_get_window_type (GTK_WINDOW (win)) == GTK_WINDOW_TOPLEVEL
+			&& gtk_widget_get_visible (win))
+		{
+			gtk_widget_hide (win);
+			hidden = g_list_prepend (hidden, win);
+		}
+	}
+	g_list_free (tops);
+
+	blackbug_lock_gate ();	/* blocks until unlocked (or quits on Exit) */
+
+	for (l = hidden; l; l = l->next)
+		gtk_widget_show (GTK_WIDGET (l->data));
+	g_list_free (hidden);
+}
+
 static void
 menu_detach (GtkWidget * wid, gpointer none)
 {
@@ -1937,10 +1965,11 @@ static struct mymenu mymenu[] = {
 #define CLOSE_OFFSET (13)
 	{0, menu_close, GTK_STOCK_CLOSE, M_MENUSTOCK, 0, 0, 1},
 	{0, 0, 0, M_SEP, 0, 0, 0},
-	{N_("_Quit"), menu_quit, GTK_STOCK_QUIT, M_MENUSTOCK, 0, 0, 1, GDK_KEY_q},	/* 15 */
+	{N_("Loc_k / Log Out"), menu_lock, 0, M_MENUITEM, 0, 0, 1},	/* re-lock the app */
+	{N_("_Quit"), menu_quit, GTK_STOCK_QUIT, M_MENUSTOCK, 0, 0, 1, GDK_KEY_q},	/* 16 */
 
 	{N_("_View"), 0, 0, M_NEWMENU, 0, 0, 1},
-#define MENUBAR_OFFSET (17)
+#define MENUBAR_OFFSET (18)
 	{N_("_Menu Bar"), menu_bar_toggle_cb, 0, M_MENUTOG, MENU_ID_MENUBAR, 0, 1, GDK_KEY_F9},
 	{N_("_Topic Bar"), menu_topicbar_toggle, 0, M_MENUTOG, MENU_ID_TOPICBAR, 0, 1},
 	{N_("_User List"), menu_userlist_toggle, 0, M_MENUTOG, MENU_ID_USERLIST, 0, 1, GDK_KEY_F7},
@@ -1948,12 +1977,12 @@ static struct mymenu mymenu[] = {
 	{N_("M_ode Buttons"), menu_cmbuttons_toggle, 0, M_MENUTOG, MENU_ID_MODEBUTTONS, 0, 1},
 	{0, 0, 0, M_SEP, 0, 0, 0},
 	{N_("_Channel Switcher"), 0, 0, M_MENUSUB, 0, 0, 1},	/* 23 */
-#define TABS_OFFSET (24)
+#define TABS_OFFSET (25)
 		{N_("_Tabs"), menu_layout_cb, 0, M_MENURADIO, MENU_ID_LAYOUT_TABS, 0, 1},
 		{N_("T_ree"), 0, 0, M_MENURADIO, MENU_ID_LAYOUT_TREE, 0, 1},
 		{0, 0, 0, M_END, 0, 0, 0},
 	{N_("_Network Meters"), 0, 0, M_MENUSUB, 0, 0, 1},	/* 27 */
-#define METRE_OFFSET (28)
+#define METRE_OFFSET (29)
 		{N_("Off"), menu_metres_off, 0, M_MENURADIO, 0, 0, 1},
 		{N_("Graph"), menu_metres_graph, 0, M_MENURADIO, 0, 0, 1},
 		{N_("Text"), menu_metres_text, 0, M_MENURADIO, 0, 0, 1},
@@ -1968,7 +1997,7 @@ static struct mymenu mymenu[] = {
 	{N_("_Join a Channel" ELLIPSIS), menu_join, GTK_STOCK_JUMP_TO, M_MENUSTOCK, MENU_ID_JOIN, 0, 1},
 	{N_("Channel _List"), menu_chanlist, GTK_STOCK_INDEX, M_MENUITEM, 0, 0, 1},
 	{0, 0, 0, M_SEP, 0, 0, 0},
-#define AWAY_OFFSET (41)
+#define AWAY_OFFSET (42)
 	{N_("Marked _Away"), menu_away, 0, M_MENUTOG, MENU_ID_AWAY, 0, 1, GDK_KEY_a},
 
 	{N_("_Usermenu"), 0, 0, M_NEWMENU, MENU_ID_USERMENU, 0, 1},	/* 40 */
@@ -2003,7 +2032,7 @@ static struct mymenu mymenu[] = {
 	{N_("_Copy Selection"), menu_copy_selection, 0, M_MENUITEM, 0, 0, 1, GDK_KEY_C},
 	{N_("C_lear Text"), menu_flushbuffer, GTK_STOCK_CLEAR, M_MENUSTOCK, 0, 0, 1},
 	{N_("Save Text" ELLIPSIS), menu_savebuffer, GTK_STOCK_SAVE, M_MENUSTOCK, 0, 0, 1},
-#define SEARCH_OFFSET (71)	/* +1: the 🔔 Mentions row was added above */
+#define SEARCH_OFFSET (72)	/* +1 (🔔) +1 (Log Out) above */
 	{N_("Search"), 0, GTK_STOCK_JUSTIFY_LEFT, M_MENUSUB, 0, 0, 1},
 		{N_("Search Text" ELLIPSIS), menu_search, GTK_STOCK_FIND, M_MENUSTOCK, 0, 0, 1, GDK_KEY_f},
 		{N_("Search Next"   ), menu_search_next, GTK_STOCK_FIND, M_MENUSTOCK, 0, 0, 1, GDK_KEY_g},

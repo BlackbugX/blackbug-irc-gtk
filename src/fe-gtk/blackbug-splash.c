@@ -376,7 +376,7 @@ static GtkWidget *
 flat_button (const char *text, const char *color, gboolean bold)
 {
 	GtkWidget *b = gtk_button_new ();
-	GtkWidget *l = lbl_fmt (color, bold ? "weight='bold'" : "", text);
+	GtkWidget *l = lbl_fmt (color, bold ? "weight='bold'" : "size='small'", text);
 
 	gtk_container_add (GTK_CONTAINER (b), l);
 	gtk_button_set_relief (GTK_BUTTON (b), GTK_RELIEF_NONE);	/* flat */
@@ -420,7 +420,7 @@ restart:
 	gtk_window_set_position (GTK_WINDOW (dlg), GTK_WIN_POS_CENTER_ALWAYS);
 	gtk_window_set_resizable (GTK_WINDOW (dlg), FALSE);
 	gtk_window_set_keep_above (GTK_WINDOW (dlg), TRUE);
-	gtk_widget_set_size_request (dlg, 340, -1);
+	gtk_widget_set_size_request (dlg, 372, -1);
 	if (pix_hexchat)
 		gtk_window_set_icon (GTK_WINDOW (dlg), pix_hexchat);
 	/* soft rounded corners instead of a sharp window rectangle */
