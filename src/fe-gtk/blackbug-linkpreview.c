@@ -387,6 +387,31 @@ blackbug_linkpreview_show (const char *url)
 	c->gen = lp_gen;
 	c->url = g_strdup (url);
 
+	/* Blackbug: a DIRECT image link — skip HTML parsing, just thumbnail it */
+	{
+		const char *q = strpbrk (url, "?#");
+		gsize len = q ? (gsize) (q - url) : strlen (url);
+		static const char *const ext[] = {
+			".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", NULL };
+		int k;
+		for (k = 0; ext[k]; k++)
+		{
+			gsize el = strlen (ext[k]);
+			if (len >= el && !g_ascii_strncasecmp (url + len - el, ext[k], el))
+			{
+				const char *base = strrchr (url, '/');
+				const char *start = base ? base + 1 : url;
+				gsize tlen = (q && q > start) ? (gsize) (q - start) : strlen (start);
+				char *title = g_strndup (start, tlen);
+				lp_build_card (c, title[0] ? title : (char *) "image",
+							   NULL, (char *) "image", TRUE);
+				g_free (title);
+				lp_fetch_image (c, c->url);	/* lp_img_done frees c */
+				return;
+			}
+		}
+	}
+
 	fd = g_file_open_tmp ("blackbug-lp-XXXXXX.html", &c->html_path, NULL);
 	if (fd < 0)
 	{
