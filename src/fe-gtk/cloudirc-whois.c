@@ -30,8 +30,7 @@ whois_avatar_ready (const char *uid, GdkPixbuf *pix, gpointer user)
 	(void) uid;
 	if (pix && GTK_IS_IMAGE (img))
 	{
-		GdkPixbuf *s = gdk_pixbuf_scale_simple (pix, WHOIS_AVATAR_PX,
-												WHOIS_AVATAR_PX, GDK_INTERP_BILINEAR);
+		GdkPixbuf *s = cloudirc_avatar_circular (pix, WHOIS_AVATAR_PX);
 		if (s)
 		{
 			gtk_image_set_from_pixbuf (GTK_IMAGE (img), s);

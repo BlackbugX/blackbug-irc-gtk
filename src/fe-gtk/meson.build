@@ -3,6 +3,7 @@ hexchat_gtk_sources = [
   'banlist.c',
   'chanlist.c',
   'cloudirc-avatar.c',
+  'cloudirc-icons.c',
   'cloudirc-splash.c',
   'cloudirc-themes.c',
   'cloudirc-whois.c',

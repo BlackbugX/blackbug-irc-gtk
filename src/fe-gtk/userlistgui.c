@@ -43,36 +43,44 @@
 
 #define CLOUDIRC_ULIST_AVATAR_PX 22
 
-/* If this user is on IRCCloud and their avatar is cached, return a small scaled
- * copy for the userlist icon column (caller unrefs). Otherwise warm the cache
- * (async fetch) and return NULL so the status icon is used; the avatar then
- * shows next time the row is (re)built. */
-static GdkPixbuf *
-cloudirc_ulist_avatar (struct User *user)
+/* ready-callback (defined after the column enum): refresh any userlist rows
+ * whose user matches `uid` once that avatar has downloaded */
+static void cloudirc_ulist_avatar_ready (const char *uid, GdkPixbuf *pix, gpointer user);
+
+/* IRCCloud uid for a userlist row's User, or NULL (not IRCCloud) */
+static char *
+cloudirc_user_uid (struct User *user)
 {
 	const char *at;
 	char *ident, *uid;
-	GdkPixbuf *full, *scaled;
 
 	if (!user || !user->hostname || !user->hostname[0])
 		return NULL;
-
 	at = strchr (user->hostname, '@');
 	ident = at ? g_strndup (user->hostname, at - user->hostname)
 			   : g_strdup (user->hostname);
 	uid = cloudirc_irccloud_uid (ident);
 	g_free (ident);
+	return uid;
+}
+
+/* If this user is on IRCCloud and their avatar is cached, return a circular
+ * copy for the icon column (caller unrefs). Otherwise kick off an async fetch
+ * (which live-refreshes the row when it lands) and return NULL so the status
+ * icon is used meanwhile. */
+static GdkPixbuf *
+cloudirc_ulist_avatar (struct User *user)
+{
+	char *uid = cloudirc_user_uid (user);
+	GdkPixbuf *full;
+
 	if (!uid)
 		return NULL;
-
-	full = cloudirc_avatar_get (uid, NULL, NULL);	/* NULL warms the cache */
+	full = cloudirc_avatar_get (uid, cloudirc_ulist_avatar_ready, NULL);
 	g_free (uid);
 	if (!full)
-		return NULL;
-
-	scaled = gdk_pixbuf_scale_simple (full, CLOUDIRC_ULIST_AVATAR_PX,
-									  CLOUDIRC_ULIST_AVATAR_PX, GDK_INTERP_BILINEAR);
-	return scaled;
+		return NULL;	/* fetching — callback will fill the row */
+	return cloudirc_avatar_circular (full, CLOUDIRC_ULIST_AVATAR_PX);
 }
 
 enum
@@ -364,6 +372,47 @@ fe_userlist_rehash (session *sess, struct User *user)
 							  COL_HOST, user->hostname,
 							  COL_GDKCOLOR, nick_color ? &colors[nick_color] : NULL,
 							  -1);
+}
+
+static void
+cloudirc_ulist_avatar_ready (const char *uid, GdkPixbuf *pix, gpointer user)
+{
+	GSList *l;
+	GdkPixbuf *circ;
+
+	(void) user;
+	if (!pix || !uid)
+		return;
+	circ = cloudirc_avatar_circular (pix, CLOUDIRC_ULIST_AVATAR_PX);
+	if (!circ)
+		return;
+
+	/* update every open userlist row whose user is this IRCCloud uid */
+	for (l = sess_list; l; l = l->next)
+	{
+		session *sess = l->data;
+		GtkTreeModel *model;
+		GtkTreeIter iter;
+
+		if (!sess->res || !sess->res->user_model)
+			continue;
+		model = GTK_TREE_MODEL (sess->res->user_model);
+		if (!gtk_tree_model_get_iter_first (model, &iter))
+			continue;
+		do
+		{
+			struct User *u = NULL;
+			char *ru;
+
+			gtk_tree_model_get (model, &iter, COL_USER, &u, -1);
+			ru = cloudirc_user_uid (u);
+			if (ru && !strcmp (ru, uid))
+				gtk_list_store_set (GTK_LIST_STORE (model), &iter, COL_PIX, circ, -1);
+			g_free (ru);
+		}
+		while (gtk_tree_model_iter_next (model, &iter));
+	}
+	g_object_unref (circ);
 }
 
 void

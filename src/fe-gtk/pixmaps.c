@@ -25,6 +25,7 @@
 #include "../common/hexchat.h"
 #include "../common/fe.h"
 #include "resources.h"
+#include "cloudirc-icons.h"
 
 #include <gio/gio.h>
 #include <gdk-pixbuf/gdk-pixbuf.h>
@@ -154,4 +155,7 @@ pixmaps_init (void)
 
 	/* used in About window, tray icon and WindowManager icon. */
 	pix_hexchat = load_pixmap ("hexchat");
+
+	/* CloudIRC/Blackbug.IRC: swap tree + userlist icons for line icons */
+	cloudirc_icons_apply ();
 }

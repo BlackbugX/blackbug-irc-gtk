@@ -24,4 +24,8 @@ typedef void (*CloudircAvatarCb) (const char *uid, GdkPixbuf *pix, gpointer user
  * is invoked once with the pixbuf (or NULL on failure). `cb` may be NULL. */
 GdkPixbuf *cloudirc_avatar_get (const char *uid, CloudircAvatarCb cb, gpointer user);
 
+/* Scale `src` to size x size and mask it to a circle (1px anti-aliased edge).
+ * Returns a new RGBA pixbuf (free with g_object_unref), or NULL. */
+GdkPixbuf *cloudirc_avatar_circular (GdkPixbuf *src, int size);
+
 #endif

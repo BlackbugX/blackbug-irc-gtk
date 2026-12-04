@@ -1,5 +1,6 @@
 /* CloudIRC / Blackbug.IRC — IRCCloud avatar pipeline (fork of HexChat). */
 
+#include <math.h>
 #include <string.h>
 
 #include <glib.h>
@@ -37,6 +38,52 @@ ensure_tables (void)
 	if (!avatar_pending)
 		avatar_pending = g_hash_table_new_full (g_str_hash, g_str_equal,
 											   g_free, NULL);
+}
+
+GdkPixbuf *
+cloudirc_avatar_circular (GdkPixbuf *src, int size)
+{
+	GdkPixbuf *scaled, *out;
+	int w, h, rowstride, nch, x, y;
+	guchar *base;
+	double cx, cy, r;
+
+	if (!src || size < 2)
+		return NULL;
+
+	scaled = gdk_pixbuf_scale_simple (src, size, size, GDK_INTERP_BILINEAR);
+	if (!scaled)
+		return NULL;
+	/* guarantee an alpha channel to mask into */
+	out = gdk_pixbuf_add_alpha (scaled, FALSE, 0, 0, 0);
+	g_object_unref (scaled);
+	if (!out)
+		return NULL;
+
+	w = gdk_pixbuf_get_width (out);
+	h = gdk_pixbuf_get_height (out);
+	rowstride = gdk_pixbuf_get_rowstride (out);
+	nch = gdk_pixbuf_get_n_channels (out);	/* 4 after add_alpha */
+	base = gdk_pixbuf_get_pixels (out);
+	cx = (w - 1) / 2.0;
+	cy = (h - 1) / 2.0;
+	r = ((w < h ? w : h) / 2.0) - 0.5;
+
+	for (y = 0; y < h; y++)
+	{
+		guchar *p = base + y * rowstride;
+		for (x = 0; x < w; x++, p += nch)
+		{
+			double dx = x - cx, dy = y - cy;
+			double edge = r - sqrt (dx * dx + dy * dy);	/* >0 inside */
+			if (edge <= -1.0)
+				p[3] = 0;				/* fully outside */
+			else if (edge < 1.0)		/* 1px anti-aliased rim */
+				p[3] = (guchar) (p[3] * ((edge + 1.0) / 2.0));
+			/* else fully inside: keep alpha */
+		}
+	}
+	return out;
 }
 
 char *
