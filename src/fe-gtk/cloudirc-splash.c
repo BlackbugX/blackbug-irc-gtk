@@ -203,7 +203,21 @@ cloudirc_lock_username (void)
 
 enum { RESP_GO = 1, RESP_LOGOUT = 2, RESP_EXIT = 3 };
 
-/* paint a deep-indigo→black gradient with a soft blue glow behind the logo */
+#define CARD_RADIUS 18
+
+static void
+rounded_rect (cairo_t *cr, double x, double y, double w, double h, double r)
+{
+	cairo_new_sub_path (cr);
+	cairo_arc (cr, x + w - r, y + r,     r, -G_PI / 2, 0);
+	cairo_arc (cr, x + w - r, y + h - r, r, 0,          G_PI / 2);
+	cairo_arc (cr, x + r,     y + h - r, r, G_PI / 2,   G_PI);
+	cairo_arc (cr, x + r,     y + r,     r, G_PI,       1.5 * G_PI);
+	cairo_close_path (cr);
+}
+
+/* paint a deep-indigo→black gradient with a soft blue glow, clipped to a
+ * rounded rectangle so the card has soft corners (no sharp window edges) */
 static gboolean
 card_expose (GtkWidget *w, GdkEventExpose *e, gpointer d)
 {
@@ -212,23 +226,56 @@ card_expose (GtkWidget *w, GdkEventExpose *e, gpointer d)
 	int H = w->allocation.height;
 	cairo_pattern_t *g;
 
+	rounded_rect (cr, 0.5, 0.5, W - 1, H - 1, CARD_RADIUS);
+	cairo_clip_preserve (cr);
+
 	g = cairo_pattern_create_linear (0, 0, 0, H);
 	cairo_pattern_add_color_stop_rgb (g, 0.0, 0.102, 0.075, 0.180);	/* indigo */
 	cairo_pattern_add_color_stop_rgb (g, 1.0, 0.055, 0.060, 0.082);	/* near-black */
 	cairo_set_source (cr, g);
-	cairo_paint (cr);
+	cairo_fill_preserve (cr);
 	cairo_pattern_destroy (g);
 
-	g = cairo_pattern_create_radial (W * 0.5, H * 0.24, 0,
-									  W * 0.5, H * 0.24, W * 0.55);
-	cairo_pattern_add_color_stop_rgba (g, 0.0, 0.49, 0.83, 0.99, 0.14);	/* glow */
+	g = cairo_pattern_create_radial (W * 0.5, H * 0.22, 0,
+									  W * 0.5, H * 0.22, W * 0.6);
+	cairo_pattern_add_color_stop_rgba (g, 0.0, 0.49, 0.83, 0.99, 0.13);	/* glow */
 	cairo_pattern_add_color_stop_rgba (g, 1.0, 0.0, 0.0, 0.0, 0.0);
 	cairo_set_source (cr, g);
-	cairo_paint (cr);
+	cairo_fill_preserve (cr);
 	cairo_pattern_destroy (g);
+
+	/* hairline border for a crisp, clean edge */
+	cairo_set_line_width (cr, 1.0);
+	cairo_set_source_rgba (cr, 1, 1, 1, 0.08);
+	cairo_stroke (cr);
 
 	cairo_destroy (cr);
 	return FALSE;	/* let the child widgets draw on top */
+}
+
+/* clip the undecorated window to a rounded-rect shape (soft corners) */
+static void
+card_shape (GtkWidget *win, GtkAllocation *a, gpointer d)
+{
+	GdkBitmap *mask;
+	cairo_t *cr;
+
+	if (!win->window || a->width < 2 || a->height < 2)
+		return;
+
+	mask = (GdkBitmap *) gdk_pixmap_new (NULL, a->width, a->height, 1);
+	cr = gdk_cairo_create (mask);
+
+	cairo_set_operator (cr, CAIRO_OPERATOR_CLEAR);	/* all-off */
+	cairo_paint (cr);
+	cairo_set_operator (cr, CAIRO_OPERATOR_SOURCE);
+	cairo_set_source_rgb (cr, 1, 1, 1);				/* on = visible */
+	rounded_rect (cr, 0, 0, a->width, a->height, CARD_RADIUS);
+	cairo_fill (cr);
+	cairo_destroy (cr);
+
+	gtk_widget_shape_combine_mask (win, mask, 0, 0);
+	g_object_unref (mask);
 }
 
 static GtkWidget *
@@ -295,9 +342,11 @@ restart:
 	gtk_window_set_position (GTK_WINDOW (dlg), GTK_WIN_POS_CENTER_ALWAYS);
 	gtk_window_set_resizable (GTK_WINDOW (dlg), FALSE);
 	gtk_window_set_keep_above (GTK_WINDOW (dlg), TRUE);
-	gtk_widget_set_size_request (dlg, 400, -1);
+	gtk_widget_set_size_request (dlg, 340, -1);
 	if (pix_hexchat)
 		gtk_window_set_icon (GTK_WINDOW (dlg), pix_hexchat);
+	/* soft rounded corners instead of a sharp window rectangle */
+	g_signal_connect (dlg, "size-allocate", G_CALLBACK (card_shape), NULL);
 
 	/* the gradient card fills the whole content area */
 	card = gtk_event_box_new ();
@@ -305,13 +354,13 @@ restart:
 	g_signal_connect (card, "expose-event", G_CALLBACK (card_expose), NULL);
 	gtk_box_pack_start (GTK_BOX (GTK_DIALOG (dlg)->vbox), card, TRUE, TRUE, 0);
 
-	box = gtk_vbox_new (FALSE, 12);
-	gtk_container_set_border_width (GTK_CONTAINER (box), 34);
+	box = gtk_vbox_new (FALSE, 10);
+	gtk_container_set_border_width (GTK_CONTAINER (box), 26);
 	gtk_container_add (GTK_CONTAINER (card), box);
 
 	/* logo */
 	{
-		GdkPixbuf *logo = ladybug_icon (96);
+		GdkPixbuf *logo = ladybug_icon (72);
 		img = gtk_image_new_from_pixbuf (logo);
 		if (logo)
 			g_object_unref (logo);
