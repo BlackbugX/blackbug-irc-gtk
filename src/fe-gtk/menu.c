@@ -264,6 +264,8 @@ menu_toggle_item (char *label, GtkWidget *menu, void *callback, void *userdata,
 	return item;
 }
 
+static const char *menu_item_icon_key (const char *eng);	/* defined below */
+
 GtkWidget *
 menu_quick_item (char *cmd, char *label, GtkWidget * menu, int flags,
 					  gpointer userdata, char *icon)
@@ -298,22 +300,37 @@ menu_quick_item (char *cmd, char *label, GtkWidget * menu, int flags,
 			if (img)
 				gtk_image_menu_item_set_image ((GtkImageMenuItem *)item, img);
 		}
+		else if (flags & XCMENU_MARKUP)
+		{
+			item = gtk_menu_item_new_with_label ("");
+			if (flags & XCMENU_MNEMONIC)
+				gtk_label_set_markup_with_mnemonic (GTK_LABEL (GTK_BIN (item)->child), label);
+			else
+				gtk_label_set_markup (GTK_LABEL (GTK_BIN (item)->child), label);
+		}
 		else
 		{
-			if (flags & XCMENU_MARKUP)
-			{
-				item = gtk_menu_item_new_with_label ("");
-				if (flags & XCMENU_MNEMONIC)
-					gtk_label_set_markup_with_mnemonic (GTK_LABEL (GTK_BIN (item)->child), label);
-				else
-					gtk_label_set_markup (GTK_LABEL (GTK_BIN (item)->child), label);
-			} else
+			/* CloudIRC: no explicit icon -> attach a Blackbug line icon derived
+			 * from the label, so every popup-menu item has a (recolourable) icon */
+			GdkPixbuf *lpb = label[0] ? cloudirc_ui_icon (menu_item_icon_key (label), 16) : NULL;
+
+			if (lpb)
 			{
 				if (flags & XCMENU_MNEMONIC)
-					item = gtk_menu_item_new_with_mnemonic (label);
+					item = gtk_image_menu_item_new_with_mnemonic (label);
 				else
-					item = gtk_menu_item_new_with_label (label);
+					item = gtk_image_menu_item_new_with_label (label);
+				img = gtk_image_new_from_pixbuf (lpb);
+				g_object_unref (lpb);
+				gtk_image_menu_item_set_image ((GtkImageMenuItem *) item, img);
+#if GTK_CHECK_VERSION(2,16,0)
+				gtk_image_menu_item_set_always_show_image ((GtkImageMenuItem *) item, TRUE);
+#endif
 			}
+			else if (flags & XCMENU_MNEMONIC)
+				item = gtk_menu_item_new_with_mnemonic (label);
+			else
+				item = gtk_menu_item_new_with_label (label);
 		}
 	}
 	gtk_menu_shell_append (GTK_MENU_SHELL (menu), item);
@@ -2351,8 +2368,23 @@ menu_item_icon_key (const char *eng)
 	if (strstr (buf, "about"))       return "about";
 	if (strstr (buf, "keyboard"))    return "keyboard";
 	if (strstr (buf, "list"))        return "list";
-	if (strstr (buf, "ctcp") || strstr (buf, "replace") || strstr (buf, "dialog") ||
-		 strstr (buf, "text events") || strstr (buf, "command")) return "settings";
+	/* nicklist / context-menu actions */
+	if (strstr (buf, "kickban") || strstr (buf, "kick")) return "close";
+	if (strstr (buf, "unban"))       return "connect";
+	if (strstr (buf, "ban"))         return "ignore";
+	if (strstr (buf, "query") || strstr (buf, "dialog") || strstr (buf, "message") ||
+		 strstr (buf, "msg") || strstr (buf, "ctcp")) return "bubble";
+	if (strstr (buf, "send") || strstr (buf, "dcc") || strstr (buf, "offer") ||
+		 strstr (buf, "file")) return "transfer";
+	if (strstr (buf, "whois") || strstr (buf, "user info") || strstr (buf, "info") ||
+		 strstr (buf, "finger") || strstr (buf, "version") || strstr (buf, "time") ||
+		 strstr (buf, "ping"))  return "about";
+	if (strstr (buf, "clone") || strstr (buf, "notify") || strstr (buf, "friend")) return "friends";
+	if (strstr (buf, "op") || strstr (buf, "voice") || strstr (buf, "mode") ||
+		 strstr (buf, "owner") || strstr (buf, "halfop")) return "user";
+	if (strstr (buf, "part") || strstr (buf, "leave")) return "close";
+	if (strstr (buf, "replace") || strstr (buf, "text events") ||
+		 strstr (buf, "command")) return "settings";
 	if (strstr (buf, "midnight") || strstr (buf, "nord") || strstr (buf, "forest") ||
 		 strstr (buf, "lilac") || strstr (buf, "sakura")) return "themes";
 	return "dot";
