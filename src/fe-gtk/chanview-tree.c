@@ -202,7 +202,7 @@ cv_tree_init (chanview *cv)
 	gtk_tree_view_set_enable_tree_lines (GTK_TREE_VIEW (view), TRUE);
 	{
 		GdkColor line_col;
-		gdk_color_parse ("#d8dde6", &line_col);
+		gdk_color_parse ("#ffffff", &line_col);
 		gtk_widget_modify_fg (view, GTK_STATE_NORMAL, &line_col);
 		gtk_widget_modify_text (view, GTK_STATE_NORMAL, &line_col);
 	}
