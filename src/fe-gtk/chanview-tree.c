@@ -196,11 +196,9 @@ cv_tree_init (chanview *cv)
 	gtk_widget_set_can_focus (view, FALSE);
 	gtk_tree_view_set_headers_visible (GTK_TREE_VIEW (view), FALSE);
 
-	if (prefs.hex_gui_tab_dots)
-	{
-		gtk_tree_view_set_enable_tree_lines (GTK_TREE_VIEW (view), TRUE);
-	}
-	
+	/* CloudIRC: always show the subtle network->channel guide lines, like Neo */
+	gtk_tree_view_set_enable_tree_lines (GTK_TREE_VIEW (view), TRUE);
+
 	/* Indented channels with no server looks silly, but we still want expanders */
 	if (!prefs.hex_gui_tab_server)
 	{

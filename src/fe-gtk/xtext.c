@@ -3484,10 +3484,12 @@ gtk_xtext_render_line (GtkXText * xtext, textentry * ent, int line,
 			if (av)
 			{
 				int aw = gdk_pixbuf_get_width (av);
-				/* fixed left column (just after the timestamp) so every
-				 * avatar lines up in a straight vertical strip. */
-				int ax = xtext->stamp_width + 2;
+				/* glue the avatar to the nick: ent->indent is the nick's left
+				 * edge, so sit immediately left of it -> <avatar><nick>. */
+				int ax = indent - aw - 2;
 				int ay = y - xtext->font->ascent + (xtext->fontsize - aw) / 2;
+				if (ax < MARGIN)
+					ax = MARGIN;
 				gdk_draw_pixbuf (xtext->draw_buf, NULL, av, 0, 0, ax, ay,
 									  aw, aw, GDK_RGB_DITHER_NONE, 0, 0);
 				g_object_unref (av);
