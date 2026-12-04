@@ -22,22 +22,25 @@
 
 #define WHOIS_AVATAR_ZOOM 240
 
-/* click the card avatar -> a larger popup of the same image */
+/* click the card avatar -> a larger popup of the same image (IRCCloud photo if
+ * we have one, otherwise an enlarged letter avatar) */
 static void
 whois_avatar_zoom (GtkButton *btn, gpointer data)
 {
 	const char *uid = g_object_get_data (G_OBJECT (btn), "cloudirc_uid");
-	GdkPixbuf *full, *big;
+	const char *nick = g_object_get_data (G_OBJECT (btn), "cloudirc_nick");
+	GdkPixbuf *full, *big = NULL;
 	GtkWidget *dlg, *content, *img;
 
 	(void) data;
-	if (!uid)
-		return;
-	full = cloudirc_avatar_get (uid, NULL, NULL);
-	if (!full)
-		return;
-
-	big = cloudirc_avatar_circular (full, WHOIS_AVATAR_ZOOM);
+	if (uid)
+	{
+		full = cloudirc_avatar_get (uid, NULL, NULL);	/* cached photo? */
+		if (full)
+			big = cloudirc_avatar_circular (full, WHOIS_AVATAR_ZOOM);
+	}
+	if (!big && nick)
+		big = cloudirc_letter_avatar (nick, WHOIS_AVATAR_ZOOM);	/* letter fallback */
 	if (!big)
 		return;
 
@@ -128,32 +131,46 @@ fe_whois_card (server *serv, struct whois_card_info *info)
 	vbox = gtk_vbox_new (FALSE, 8);
 	gtk_container_add (GTK_CONTAINER (content), vbox);
 
-	/* IRCCloud avatar (if this user has an uid/sid ident) — fetched async */
+	/* Avatar — every profile card gets one: a generated hash-coloured letter
+	 * avatar by default, upgraded to the IRCCloud photo when available. Click
+	 * to enlarge. */
 	{
 		char *uid = cloudirc_irccloud_uid (info->user);
-		if (uid)
-		{
-			GtkWidget *img = gtk_image_new ();
-			GtkWidget *btn = gtk_button_new ();	/* clickable -> zoom */
-			GdkPixbuf *pix;
+		GtkWidget *img = gtk_image_new ();
+		GtkWidget *btn = gtk_button_new ();	/* clickable -> zoom */
+		GdkPixbuf *initial;
 
-			gtk_button_set_relief (GTK_BUTTON (btn), GTK_RELIEF_NONE);
-			gtk_widget_set_tooltip_text (btn, _("Click to enlarge"));
-			gtk_container_add (GTK_CONTAINER (btn), img);
-			gtk_box_pack_start (GTK_BOX (vbox), btn, FALSE, FALSE, 0);
+		gtk_button_set_relief (GTK_BUTTON (btn), GTK_RELIEF_NONE);
+		gtk_widget_set_tooltip_text (btn, _("Click to enlarge"));
+		gtk_container_add (GTK_CONTAINER (btn), img);
+		gtk_box_pack_start (GTK_BOX (vbox), btn, FALSE, FALSE, 0);
+
+		g_object_set_data_full (G_OBJECT (btn), "cloudirc_nick",
+								g_strdup (info->nick), g_free);
+		if (uid)
 			g_object_set_data_full (G_OBJECT (btn), "cloudirc_uid",
 									g_strdup (uid), g_free);
-			g_signal_connect (G_OBJECT (btn), "clicked",
-							  G_CALLBACK (whois_avatar_zoom), NULL);
+		g_signal_connect (G_OBJECT (btn), "clicked",
+						  G_CALLBACK (whois_avatar_zoom), NULL);
 
-			pix = cloudirc_avatar_get (uid, whois_avatar_ready, g_object_ref (img));
-			if (pix)
-			{
-				/* cache hit: set now; the callback won't fire, so drop our ref */
-				whois_avatar_ready (uid, pix, img);	/* unrefs the ref we took */
-			}
-			g_free (uid);
+		/* show something immediately: photo if cached, else letter avatar */
+		initial = cloudirc_avatar_for_nick (info->nick, WHOIS_AVATAR_PX);
+		if (initial)
+		{
+			gtk_image_set_from_pixbuf (GTK_IMAGE (img), initial);
+			g_object_unref (initial);
+			gtk_widget_show (img);
 		}
+
+		/* IRCCloud: kick an async fetch to upgrade the letter -> real photo */
+		if (uid)
+		{
+			GdkPixbuf *pix = cloudirc_avatar_get (uid, whois_avatar_ready,
+												  g_object_ref (img));
+			if (pix)
+				whois_avatar_ready (uid, pix, img);	/* cache hit; drops our ref */
+		}
+		g_free (uid);
 	}
 
 	/* big nick heading, tinted with its own hash colour-ish accent */
