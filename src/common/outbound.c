@@ -3537,19 +3537,78 @@ blackbug_paste_bytes (session *sess, const char *name, const char *mime,
 	return ok;
 }
 
-/* Blackbug: anonymous usage ping. On startup we tell app.blackbug.org that an
- * install exists so blackbug.org can count clients. PRIVACY: a random per-install
- * id (made once, stored in <config>/blackbug-ping.id), the version and "linux" —
- * never a nick, account or anything personal. Fire-and-forget via curl. Opt out
- * with  /set blackbug_ping 0 . */
+/* compare dotted versions; returns 1 if `a` is newer than `b` */
+static int
+bb_ver_newer (const char *a, const char *b)
+{
+	int i;
+	for (i = 0; i < 4; i++)
+	{
+		int na = atoi (a), nb = atoi (b);
+		if (na != nb)
+			return na > nb;
+		a = strchr (a, '.');
+		b = strchr (b, '.');
+		if (!a || !b)
+			return 0;
+		a++;
+		b++;
+	}
+	return 0;
+}
+
+/* startup ping finished: read the reply and, if it names a newer version than
+ * ours, tell the user once in the front window. */
+static void
+bb_ping_done (GPid pid, gint status, gpointer data)
+{
+	char *respfile = data;
+	char *resp = NULL, *p, *end;
+	gsize len = 0;
+
+	g_spawn_close_pid (pid);
+	if (respfile && g_file_get_contents (respfile, &resp, &len, NULL) && resp)
+	{
+		p = strstr (resp, "\"latest\":\"");
+		if (p)
+		{
+			char latest[32];
+			p += 10;
+			end = strchr (p, '"');
+			if (end && (gsize) (end - p) < sizeof latest)
+			{
+				g_strlcpy (latest, p, (gsize) (end - p) + 1);
+				if (latest[0] && bb_ver_newer (latest, BLACKBUG_VERSION) && current_sess)
+					PrintTextf (current_sess,
+						"\0038\360\237\220\236\002 Update available\002\017 \342\200\224 "
+						"Blackbug.IRC \0039%s\017 is out (you have \0032%s\017). Get it: "
+						"\037https://github.com/BlackbugX/blackbug-irc-gtk/releases\037",
+						latest, BLACKBUG_VERSION);
+			}
+		}
+	}
+	g_free (resp);
+	if (respfile)
+	{
+		g_unlink (respfile);
+		g_free (respfile);
+	}
+}
+
+/* Blackbug: anonymous usage ping + update check. On startup we tell
+ * app.blackbug.org an install exists (so it can count clients) and read back the
+ * latest published version. PRIVACY: a random per-install id (stored in
+ * <config>/blackbug-ping.id), version and "linux" — never a nick, account or
+ * anything personal. Opt out with  /set blackbug_ping 0 . */
 void
 blackbug_ping_send (void)
 {
-	char idpath[1024], id[33], body[256];
-	char *argv[14];
+	char idpath[1024], id[33], body[256], respfile[1050];
+	char *argv[18];
 	gchar *stored = NULL;
 	gsize len = 0;
 	int i;
+	GPid pid;
 
 	if (!prefs.hex_blackbug_ping)
 		return;
@@ -3557,9 +3616,7 @@ blackbug_ping_send (void)
 	g_snprintf (idpath, sizeof idpath, "%s" G_DIR_SEPARATOR_S "blackbug-ping.id",
 				get_xdir ());
 	if (g_file_get_contents (idpath, &stored, &len, NULL) && stored && len >= 8)
-	{
 		g_strlcpy (id, g_strstrip (stored), sizeof id);
-	}
 	else
 	{
 		for (i = 0; i < 32; i++)
@@ -3571,6 +3628,8 @@ blackbug_ping_send (void)
 
 	g_snprintf (body, sizeof body,
 				"{\"id\":\"%s\",\"v\":\"%s\",\"os\":\"linux\"}", id, BLACKBUG_VERSION);
+	g_snprintf (respfile, sizeof respfile, "%s" G_DIR_SEPARATOR_S "blackbug-ping.resp",
+				get_xdir ());
 
 	i = 0;
 	argv[i++] = "curl";
@@ -3579,13 +3638,15 @@ blackbug_ping_send (void)
 	argv[i++] = "-X"; argv[i++] = "POST";
 	argv[i++] = "-H"; argv[i++] = "Content-Type: application/json";
 	argv[i++] = "--data"; argv[i++] = body;
+	argv[i++] = "-o"; argv[i++] = respfile;
 	argv[i++] = "https://app.blackbug.org/api/ping";
 	argv[i] = NULL;
 
-	g_spawn_async (NULL, argv, NULL,
-				   G_SPAWN_SEARCH_PATH | G_SPAWN_STDOUT_TO_DEV_NULL
-				   | G_SPAWN_STDERR_TO_DEV_NULL,
-				   NULL, NULL, NULL, NULL);
+	if (g_spawn_async (NULL, argv, NULL,
+					   G_SPAWN_SEARCH_PATH | G_SPAWN_DO_NOT_REAP_CHILD
+					   | G_SPAWN_STDERR_TO_DEV_NULL,
+					   NULL, NULL, &pid, NULL))
+		g_child_watch_add (pid, bb_ping_done, g_strdup (respfile));
 }
 
 /* /PASTE [text] — upload the given text (or the input box contents). */
