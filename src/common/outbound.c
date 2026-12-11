@@ -4497,6 +4497,9 @@ cmd_fancy (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 
 	if (!style[0])
 	{
+		/* no style given: pop the style picker (GUI); the text frontend no-ops
+		 * the menu, so still print the style list as a fallback there. */
+		fe_fancy_menu ();
 		PrintTextf (sess, "\0038Fancy:\017 /fancy <style> [text] \342\200\224 styles: \0032%s\017",
 					blackbug_fancy_list ());
 		return TRUE;

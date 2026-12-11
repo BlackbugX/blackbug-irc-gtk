@@ -611,6 +611,12 @@ fe_beep (session *sess)
 }
 
 void
+fe_fancy_menu (void)
+{
+	/* no menus in the text frontend — /fancy prints its style list instead */
+}
+
+void
 fe_add_rawlog (struct server *serv, char *text, int len, int outbound)
 {
 }

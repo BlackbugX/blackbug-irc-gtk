@@ -2049,6 +2049,35 @@ static void menu_fancy_bold      (GtkWidget *w, gpointer d) { menu_fancy_apply (
 static void menu_fancy_italic    (GtkWidget *w, gpointer d) { menu_fancy_apply ("italic"); }
 static void menu_fancy_smallcaps (GtkWidget *w, gpointer d) { menu_fancy_apply ("smallcaps"); }
 
+/* Blackbug: `/fancy` with no style pops this style picker at the pointer; each
+ * item styles whatever is in the input box (same as the menubar Fancy Text). */
+static void
+fancy_popup_item (GtkWidget *w, gpointer style)
+{
+	menu_fancy_apply ((const char *) style);
+}
+
+void
+fe_fancy_menu (void)
+{
+	static const char *const styles[] = {
+		"script", "fraktur", "double", "mono", "wide", "bubble", "bold", "italic", "smallcaps", NULL };
+	static const char *const labels[] = {
+		"Script", "Fraktur", "Double-struck", "Monospace", "Wide", "Bubble", "Bold", "Italic", "Small Caps", NULL };
+	GtkWidget *menu = gtk_menu_new ();
+	int i;
+
+	for (i = 0; styles[i]; i++)
+	{
+		GtkWidget *item = gtk_menu_item_new_with_label (labels[i]);
+		g_signal_connect (G_OBJECT (item), "activate",
+						  G_CALLBACK (fancy_popup_item), (gpointer) styles[i]);
+		gtk_menu_shell_append (GTK_MENU_SHELL (menu), item);
+	}
+	gtk_widget_show_all (menu);
+	gtk_menu_popup (GTK_MENU (menu), NULL, NULL, NULL, NULL, 0, gtk_get_current_event_time ());
+}
+
 /* minimal JSON string escaping (quotes, backslash, control chars) */
 static char *
 bb_json_escape (const char *s)

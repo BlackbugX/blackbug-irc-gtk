@@ -8,6 +8,6 @@
 #ifndef BLACKBUG_VERSION_H
 #define BLACKBUG_VERSION_H
 
-#define BLACKBUG_VERSION "1.5.8"
+#define BLACKBUG_VERSION "1.5.9"
 
 #endif
