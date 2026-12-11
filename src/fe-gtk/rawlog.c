@@ -28,6 +28,7 @@
 #endif
 
 #include "fe-gtk.h"
+#include "blackbug-frame.h"
 
 #include <gdk/gdkkeysyms.h>
 
@@ -138,6 +139,7 @@ open_rawlog (struct server *serv)
 	/* Copy selection to clipboard when Ctrl+Shift+C is pressed AND text auto-copy is disabled */
 	g_signal_connect (G_OBJECT (serv->gui->rawlog_window), "key_press_event", G_CALLBACK (rawlog_key_cb), serv->gui->rawlog_textlist);
 
+	blackbug_frame_dialog (serv->gui->rawlog_window, "Raw Log");
 	gtk_widget_show_all (serv->gui->rawlog_window);
 }
 

@@ -237,6 +237,10 @@ tray_set_flash (TrayIcon icon)
 	if (!sticon)
 		return;
 
+	/* Blackbug: do-not-disturb / quiet hours silence the tray flash too */
+	if (blackbug_alert_quiet (NULL))
+		return;
+
 	/* already flashing the same icon */
 	if (flash_tag && gtk_status_icon_get_pixbuf (sticon) == icon)
 		return;
@@ -780,6 +784,12 @@ tray_plugin_init (hexchat_plugin *plugin_handle, char **plugin_name,
 	*plugin_name = "";
 	*plugin_desc = "";
 	*plugin_version = "";
+
+	/* Blackbug: the system-tray icon was removed (it was confusing). Force the
+	 * whole tray subsystem off so no icon is ever created — and, because the
+	 * same pref gates minimise-to-tray (maingui.c), this also stops minimising
+	 * from hiding the window into a tray that no longer exists. */
+	prefs.hex_gui_tray = 0;
 
 	hexchat_hook_print (ph, "Channel Msg Hilight", -1, tray_hilight_cb, NULL);
 	hexchat_hook_print (ph, "Channel Action Hilight", -1, tray_hilight_cb, NULL);

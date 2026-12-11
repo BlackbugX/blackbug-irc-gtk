@@ -30,16 +30,17 @@ typedef struct
 	guint32 bg, fg, marker, newdata, hilight, newmsg, away, mark_fg, mark_bg, spell;
 } CloudIRCTheme;
 
-/* Values track Neo's named palettes; dark themes use its light-blue/green
- * accents, the light themes its lilac/sakura accents. */
+/* Values track Neo's named palettes — all dark, each with its own vivid accent
+ * (sky, frost, lime, orange, magenta, teal, mono). */
 static const CloudIRCTheme themes[BLACKBUG_THEME_COUNT] = {
 	/* name        bg        fg        marker    newdata   hilight   newmsg    away      mark_fg   mark_bg   spell    */
 	{ "Midnight", 0x14161c, 0xd7dae3, 0x7dd3fc, 0x8b93a7, 0x7dd3fc, 0x9ad8ff, 0x6b7280, 0x14161c, 0x7dd3fc, 0xff6b6b },
 	{ "Nord",     0x2e3440, 0xd8dee9, 0x88c0d0, 0x7b88a1, 0x88c0d0, 0xa3d4e0, 0x6b7891, 0x2e3440, 0x88c0d0, 0xbf616a },
 	{ "Forest",   0x12201a, 0xd7e4dc, 0x86efac, 0x7f9d8c, 0x86efac, 0xa6f5c4, 0x6b8578, 0x12201a, 0x86efac, 0xff7a7a },
-	/* proper dim pastel tones (the earlier near-white bg was too bright) */
-	{ "Lilac",    0xcabbe0, 0x2c2642, 0x6b3fd4, 0x5f5680, 0x5a27c8, 0x6b3fd4, 0x7d7299, 0x2c2642, 0xbaa6de, 0xb82a5a },
-	{ "Sakura",   0xe8b6c7, 0x3d2630, 0xc83c70, 0x835c67, 0xb82351, 0xc83c70, 0x9a7480, 0x3d2630, 0xe2a3bc, 0xaf2148 },
+	/* colourful dark schemes (Sunset / Vapor / Ocean) — vivid accent on a dark bg */
+	{ "Sunset",   0x1a1014, 0xf5e3d8, 0xfb923c, 0xb08e7e, 0xfb923c, 0xffb366, 0x8a6f62, 0x1a1014, 0xfb923c, 0xff6b6b },
+	{ "Vapor",    0x140f1e, 0xf0e6fb, 0xe879f9, 0x9c86b8, 0xe879f9, 0xf0a6ff, 0x6f6192, 0x140f1e, 0xe879f9, 0xfb7185 },
+	{ "Ocean",    0x0b1618, 0xd9f2ef, 0x2dd4bf, 0x7e9d99, 0x2dd4bf, 0x5fe6d3, 0x5a7a76, 0x0b1618, 0x2dd4bf, 0xff7a7a },
 	/* pure monochrome — black background, white text, grey accents */
 	{ "Black & White", 0x0a0a0a, 0xf2f2f2, 0xffffff, 0x9a9a9a, 0xffffff, 0xcfcfcf, 0x6f6f6f, 0x0a0a0a, 0xe6e6e6, 0xbbbbbb },
 };

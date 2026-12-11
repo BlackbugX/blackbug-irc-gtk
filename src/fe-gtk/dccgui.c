@@ -27,6 +27,7 @@
 #define WANTARPA
 #include "../common/inet.h"
 #include "fe-gtk.h"
+#include "blackbug-frame.h"
 
 #include "../common/hexchat.h"
 #include "../common/hexchatc.h"
@@ -893,6 +894,7 @@ fe_dcc_open_recv_win (int passive)
 	gtk_widget_set_sensitive (dccfwin.abort_button, FALSE);
 
 	dcc_fill_window (3);
+	blackbug_frame_dialog (dccfwin.window, "Transfers");
 	gtk_widget_show_all (dccfwin.window);
 	gtk_widget_hide (detailbox);
 
@@ -1090,6 +1092,7 @@ fe_dcc_open_chat_win (int passive)
 	gtk_widget_set_sensitive (dcccwin.abort_button, FALSE);
 
 	dcc_chat_fill_win ();
+	blackbug_frame_dialog (dcccwin.window, "DCC Chat");
 	gtk_widget_show_all (dcccwin.window);
 
 	return FALSE;

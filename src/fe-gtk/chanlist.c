@@ -29,6 +29,7 @@
 #endif
 
 #include "fe-gtk.h"
+#include "blackbug-frame.h"
 
 #include <gdk/gdkkeysyms.h>
 
@@ -482,7 +483,7 @@ chanlist_filereq_done (server *serv, char *file)
 	if (fh == -1)
 		return;
 
-	g_snprintf (buf, sizeof buf, "HexChat Channel List: %s - %s\n",
+	g_snprintf (buf, sizeof buf, "Blackbug.IRC Channel List: %s - %s\n",
 				 serv->servername, ctime (&t));
 	write (fh, buf, strlen (buf));
 
@@ -949,6 +950,7 @@ chanlist_opengui (server *serv, int do_refresh)
 		chanlist_do_refresh (serv);
 
 	chanlist_update_buttons (serv);
+	blackbug_frame_dialog (serv->gui->chanlist_window, "Channel List");
 	gtk_widget_show (serv->gui->chanlist_window);
 	gtk_widget_grab_focus (serv->gui->chanlist_refresh);
 }

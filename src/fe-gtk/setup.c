@@ -31,6 +31,7 @@
 #include "../common/hexchatc.h"
 #include "../common/outbound.h"
 #include "fe-gtk.h"
+#include "blackbug-frame.h"
 #include "gtkutil.h"
 #include "maingui.h"
 #include "palette.h"
@@ -2048,6 +2049,7 @@ static void
 setup_apply_to_sess (session_gui *gui)
 {
 	mg_update_xtext (gui->xtext);
+	mg_flatten_chrome (gui);	/* keep the chrome matching the new theme bg */
 
 	if (prefs.hex_gui_ulist_style)
 		gtk_widget_set_style (gui->user_tree, input_style);
@@ -2362,6 +2364,7 @@ setup_window_open (void)
 							G_CALLBACK (setup_ok_cb), win);
 	gtk_box_pack_start (GTK_BOX (hbbox), wid, FALSE, FALSE, 0);
 
+	blackbug_frame_dialog (win, "Preferences");
 	gtk_widget_show_all (win);
 
 	return win;

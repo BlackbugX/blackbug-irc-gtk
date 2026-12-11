@@ -204,6 +204,15 @@ struct hexchatprefs
 	unsigned int hex_text_search_highlight_all;
 	unsigned int hex_text_search_follow;
 	unsigned int hex_text_search_regexp;
+	unsigned int hex_text_emoji;
+	unsigned int hex_blackbug_dnd;
+	unsigned int hex_blackbug_quiet_enable;
+	int hex_blackbug_quiet_start;
+	int hex_blackbug_quiet_end;
+	unsigned int hex_blackbug_autoaway;
+	int hex_blackbug_autoaway_mins;
+	unsigned int hex_blackbug_linkpreview_auto;
+	unsigned int hex_blackbug_ping;
 	unsigned int hex_text_show_marker;
 	unsigned int hex_text_show_sep;
 	unsigned int hex_text_stripcolor_msg;
@@ -377,6 +386,8 @@ typedef struct session
 	guint8 text_strip;
 
 	guint8 blackbug_mute;	/* CloudIRC: mute highlights (no bell/blink/beep) */
+	guint bb_mentions;		/* CloudIRC: unread mention count for the tree badge */
+	guint bb_unread;		/* CloudIRC: unread message count (white tree badge) */
 
 	struct server *server;
 	tree *usertree;					/* alphabetical tree */
@@ -424,6 +435,7 @@ typedef struct session
 	int end_of_names:1;
 	int doing_who:1;		/* /who sent on this channel */
 	int done_away_check:1;	/* done checking for away status changes */
+	int blackbug_muted:1;	/* Blackbug: /mute — silence alerts for this chan */
 	tab_state_flags tab_state;
 	tab_state_flags last_tab_state; /* before event is handled */
 	gtk_xtext_search_flags lastlog_flags;
@@ -567,6 +579,7 @@ typedef struct server
 	unsigned int sent_quit:1;			/* sent a QUIT already? */
 	unsigned int use_listargs:1;		/* undernet and dalnet need /list >0,<10000 */
 	unsigned int is_away:1;
+	unsigned int blackbug_auto_away:1;	/* Blackbug: WE set this away on idle */
 	unsigned int reconnect_away:1;	/* whether to reconnect in is_away state */
 	unsigned int dont_use_proxy:1;	/* to proxy or not to proxy */
 	unsigned int supports_watch:1;	/* supports the WATCH command */
@@ -581,6 +594,7 @@ typedef struct server
 	unsigned int have_extjoin:1;	/* cap extended-join */
 	unsigned int have_account_tag:1;	/* cap account-tag */
 	unsigned int have_server_time:1;	/* cap server-time */
+	unsigned int have_message_tags:1;	/* Blackbug: cap message-tags (typing) */
 	unsigned int have_sasl:1;		/* SASL capability */
 	unsigned int have_except:1;	/* ban exemptions +e */
 	unsigned int have_invite:1;	/* invite exemptions +I */

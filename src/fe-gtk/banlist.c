@@ -27,6 +27,7 @@
 #endif
 
 #include "fe-gtk.h"
+#include "blackbug-frame.h"
 
 #include "../common/hexchat.h"
 #include "../common/fe.h"
@@ -850,5 +851,6 @@ banlist_opengui (struct session *sess)
 
 	banlist_do_refresh (banl);
 
+	blackbug_frame_dialog (banl->window, "Ban List");
 	gtk_widget_show_all (banl->window);
 }

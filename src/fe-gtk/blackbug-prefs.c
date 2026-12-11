@@ -7,19 +7,74 @@
 #include <string.h>
 
 #include <gtk/gtk.h>
+#include <glib/gstdio.h>	/* g_fopen for the paste config */
 
 #include "../common/hexchat.h"
 #include "../common/hexchatc.h"
 #include "../common/cfgfiles.h"
 #include "../common/util.h"	/* ELLIPSIS */
 #include "fe-gtk.h"
+#include "maingui.h"	/* parent_window */
 #include "pixmaps.h"
 #include "blackbug-icons.h"
 #include "blackbug-themes.h"
 #include "blackbug-splash.h"
+#include "blackbug-frame.h"
 #include "blackbug-prefs.h"
 
 static GtkWidget *prefs_win = NULL;
+static GtkWidget *paste_ep_entry = NULL;
+static GtkWidget *paste_tok_entry = NULL;
+
+#define PASTE_EP_DEFAULT "https://app.blackbug.org/api/paste"
+
+/* read endpoint/token from blackbug-paste.conf (key=value lines) */
+static void
+paste_conf_read (char *ep, int elen, char *tok, int tlen)
+{
+	char path[1024], line[1024];
+	FILE *f;
+
+	g_strlcpy (ep, "", elen);
+	g_strlcpy (tok, "", tlen);
+	g_snprintf (path, sizeof path, "%s" G_DIR_SEPARATOR_S "blackbug-paste.conf",
+				get_xdir ());
+	f = g_fopen (path, "r");
+	if (!f)
+		return;
+	while (fgets (line, sizeof line, f))
+	{
+		char *p = strchr (line, '=');
+		if (!p)
+			continue;
+		*p++ = 0;
+		g_strchomp (p);
+		g_strstrip (line);
+		if (!strcmp (line, "endpoint"))
+			g_strlcpy (ep, p, elen);
+		else if (!strcmp (line, "token"))
+			g_strlcpy (tok, p, tlen);
+	}
+	fclose (f);
+}
+
+/* Save button: write the two fields to blackbug-paste.conf (0600). */
+static void
+paste_save_cb (GtkWidget *btn, gpointer d)
+{
+	char path[1024];
+	const char *ep = gtk_entry_get_text (GTK_ENTRY (paste_ep_entry));
+	const char *tok = gtk_entry_get_text (GTK_ENTRY (paste_tok_entry));
+	char *body = g_strdup_printf ("endpoint=%s\ntoken=%s\n",
+								  ep[0] ? ep : PASTE_EP_DEFAULT, tok);
+
+	g_snprintf (path, sizeof path, "%s" G_DIR_SEPARATOR_S "blackbug-paste.conf",
+				get_xdir ());
+	if (g_file_set_contents (path, body, -1, NULL))
+		g_chmod (path, 0600);	/* token is a secret */
+	g_free (body);
+	gtk_button_set_label (GTK_BUTTON (btn), _("Saved \342\234\223"));
+}
 
 static void
 prefs_win_destroy (GtkWidget *w, gpointer d)
@@ -146,6 +201,9 @@ blackbug_prefs_show (void)
 	}
 
 	prefs_win = gtk_window_new (GTK_WINDOW_TOPLEVEL);
+	gtk_window_set_type_hint (GTK_WINDOW (prefs_win), GDK_WINDOW_TYPE_HINT_DIALOG);
+	gtk_window_set_skip_taskbar_hint (GTK_WINDOW (prefs_win), TRUE);
+	if (parent_window) gtk_window_set_transient_for (GTK_WINDOW (prefs_win), GTK_WINDOW (parent_window));
 	gtk_window_set_title (GTK_WINDOW (prefs_win),
 		"\360\237\220\236 Blackbug Settings");
 	gtk_window_set_position (GTK_WINDOW (prefs_win), GTK_WIN_POS_CENTER);
@@ -192,6 +250,43 @@ blackbug_prefs_show (void)
 	add_toggle (vbox, _("Close to tray"), &prefs.hex_gui_tray_close);
 	add_toggle (vbox, _("Confirm on quit"), &prefs.hex_gui_quit_dialog);
 
+	/* --- Paste bin --- */
+	section (vbox, _("Paste bin"));
+	{
+		char ep[512], tok[256];
+		GtkWidget *lbl, *save;
+		paste_conf_read (ep, sizeof ep, tok, sizeof tok);
+
+		lbl = gtk_label_new (NULL);
+		gtk_label_set_markup (GTK_LABEL (lbl),
+			"<span size='small'>Pasting an image or a long block uploads it and "
+			"drops a link in your input box. Generate a token in your account "
+			"(app.blackbug.org \342\206\222 Account \342\206\222 Desktop paste token) "
+			"and paste it here.</span>");
+		gtk_label_set_line_wrap (GTK_LABEL (lbl), TRUE);
+		gtk_misc_set_alignment (GTK_MISC (lbl), 0.0, 0.5);
+		gtk_box_pack_start (GTK_BOX (vbox), lbl, FALSE, FALSE, 0);
+
+		row = gtk_hbox_new (FALSE, 6);
+		gtk_box_pack_start (GTK_BOX (vbox), row, FALSE, FALSE, 0);
+		gtk_box_pack_start (GTK_BOX (row), gtk_label_new (_("Endpoint")), FALSE, FALSE, 0);
+		paste_ep_entry = gtk_entry_new ();
+		gtk_entry_set_text (GTK_ENTRY (paste_ep_entry), ep[0] ? ep : PASTE_EP_DEFAULT);
+		gtk_box_pack_start (GTK_BOX (row), paste_ep_entry, TRUE, TRUE, 0);
+
+		row = gtk_hbox_new (FALSE, 6);
+		gtk_box_pack_start (GTK_BOX (vbox), row, FALSE, FALSE, 0);
+		gtk_box_pack_start (GTK_BOX (row), gtk_label_new (_("Token")), FALSE, FALSE, 0);
+		paste_tok_entry = gtk_entry_new ();
+		gtk_entry_set_visibility (GTK_ENTRY (paste_tok_entry), FALSE);	/* secret */
+		gtk_entry_set_text (GTK_ENTRY (paste_tok_entry), tok);
+		gtk_box_pack_start (GTK_BOX (row), paste_tok_entry, TRUE, TRUE, 0);
+		save = gtk_button_new_with_label (_("Save"));
+		gtk_button_set_relief (GTK_BUTTON (save), GTK_RELIEF_NONE);
+		g_signal_connect (save, "clicked", G_CALLBACK (paste_save_cb), NULL);
+		gtk_box_pack_start (GTK_BOX (row), save, FALSE, FALSE, 0);
+	}
+
 	/* --- App lock --- */
 	section (vbox, _("App lock"));
 	{
@@ -225,5 +320,6 @@ blackbug_prefs_show (void)
 		G_CALLBACK (gtk_widget_destroy), prefs_win);
 	gtk_box_pack_end (GTK_BOX (row), close, FALSE, FALSE, 0);
 
+	blackbug_frame_dialog (prefs_win, "Blackbug Settings");
 	gtk_widget_show_all (prefs_win);
 }

@@ -753,18 +753,17 @@ userlist_add_columns (GtkTreeView * treeview)
 {
 	GtkCellRenderer *renderer;
 
-	/* icon column */
+	/* icon column — CloudIRC: tight padding so the avatar hugs the nick */
 	renderer = gtk_cell_renderer_pixbuf_new ();
-	if (prefs.hex_gui_compact)
-		g_object_set (G_OBJECT (renderer), "ypad", 0, NULL);
+	g_object_set (G_OBJECT (renderer), "xpad", 1, "ypad", 0, NULL);
 	gtk_tree_view_insert_column_with_attributes (GTK_TREE_VIEW (treeview),
 																-1, NULL, renderer,
 																"pixbuf", 0, NULL);
 
-	/* nick column */
+	/* nick column — ellipsize long nicks so the panel can stay slim */
 	renderer = gtk_cell_renderer_text_new ();
-	if (prefs.hex_gui_compact)
-		g_object_set (G_OBJECT (renderer), "ypad", 0, NULL);
+	g_object_set (G_OBJECT (renderer), "ypad", 0, "xpad", 1,
+				  "ellipsize", PANGO_ELLIPSIZE_END, NULL);
 	gtk_cell_renderer_text_set_fixed_height_from_font (GTK_CELL_RENDERER_TEXT (renderer), 1);
 	gtk_tree_view_insert_column_with_attributes (GTK_TREE_VIEW (treeview),
 																-1, NULL, renderer,
@@ -920,6 +919,22 @@ userlist_create (GtkWidget *box)
 											  GTK_POLICY_AUTOMATIC);
 	gtk_box_pack_start (GTK_BOX (box), sw, TRUE, TRUE, 0);
 	gtk_widget_show (sw);
+
+	/* CloudIRC: flatten the nicklist scrollbar to blend into the bg */
+	{
+		GtkWidget *nsb = gtk_scrolled_window_get_vscrollbar (GTK_SCROLLED_WINDOW (sw));
+		if (nsb)
+		{
+			GdkColor bg = colors[COL_BG], slider;
+			slider.red   = bg.red   + (guint16) ((65535 - bg.red)   * 0.16);
+			slider.green = bg.green + (guint16) ((65535 - bg.green) * 0.16);
+			slider.blue  = bg.blue  + (guint16) ((65535 - bg.blue)  * 0.16);
+			gtk_widget_modify_bg (nsb, GTK_STATE_NORMAL, &slider);
+			gtk_widget_modify_bg (nsb, GTK_STATE_PRELIGHT, &slider);
+			gtk_widget_modify_bg (nsb, GTK_STATE_ACTIVE, &bg);
+			gtk_widget_modify_bg (nsb, GTK_STATE_INSENSITIVE, &bg);
+		}
+	}
 
 	treeview = gtk_tree_view_new ();
 	gtk_widget_set_name (treeview, "hexchat-userlist");

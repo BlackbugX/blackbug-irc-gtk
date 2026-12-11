@@ -23,6 +23,7 @@
 #include <time.h>
 
 #include "fe-gtk.h"
+#include "blackbug-frame.h"
 
 #include "../common/hexchat.h"
 #include "../common/notify.h"
@@ -437,5 +438,6 @@ notify_opengui (void)
 
 	notify_gui_update ();
 
+	blackbug_frame_dialog (notify_window, "Friends");
 	gtk_widget_show (notify_window);
 }

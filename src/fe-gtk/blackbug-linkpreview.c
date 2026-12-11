@@ -28,6 +28,7 @@ typedef struct
 	char *html_path;	/* fetched page */
 	char *img_path;		/* fetched og:image (2nd stage) */
 	GtkWidget *img_slot;	/* where the thumbnail lands */
+	gboolean big;		/* Blackbug: direct image link -> show a large preview */
 } LpCtx;
 
 static void
@@ -168,7 +169,8 @@ lp_img_done (GPid pid, gint status, gpointer data)
 	g_spawn_close_pid (pid);
 	if (c->gen == lp_gen && lp_card && c->img_path && c->img_slot)
 	{
-		GdkPixbuf *pix = gdk_pixbuf_new_from_file_at_scale (c->img_path, 96, 96, TRUE, NULL);
+		int sz = c->big ? 280 : 96;	/* direct images get a big inline-style preview */
+		GdkPixbuf *pix = gdk_pixbuf_new_from_file_at_scale (c->img_path, sz, sz, TRUE, NULL);
 		if (pix)
 		{
 			gtk_image_set_from_pixbuf (GTK_IMAGE (c->img_slot), pix);
@@ -233,9 +235,15 @@ lp_build_card (LpCtx *c, char *title, char *desc, char *site, gboolean loading)
 	gtk_window_set_type_hint (GTK_WINDOW (lp_card), GDK_WINDOW_TYPE_HINT_UTILITY);
 	gtk_window_set_resizable (GTK_WINDOW (lp_card), FALSE);
 	gtk_window_set_title (GTK_WINDOW (lp_card), "Link preview");
+	/* Blackbug: never steal focus or a taskbar slot — auto-previews must not
+	 * interrupt what you're doing (this is why the card can pop automatically). */
+	gtk_window_set_accept_focus (GTK_WINDOW (lp_card), FALSE);
+	gtk_window_set_focus_on_map (GTK_WINDOW (lp_card), FALSE);
+	gtk_window_set_skip_taskbar_hint (GTK_WINDOW (lp_card), TRUE);
+	gtk_window_set_skip_pager_hint (GTK_WINDOW (lp_card), TRUE);
 	if (parent_window)
 		gtk_window_set_transient_for (GTK_WINDOW (lp_card), GTK_WINDOW (parent_window));
-	gtk_window_set_position (GTK_WINDOW (lp_card), GTK_WIN_POS_CENTER_ON_PARENT);
+	gtk_window_set_position (GTK_WINDOW (lp_card), GTK_WIN_POS_NONE);
 	gtk_container_set_border_width (GTK_CONTAINER (lp_card), 1);
 	/* Esc closes */
 	g_signal_connect (G_OBJECT (lp_card), "key-press-event",
@@ -319,6 +327,18 @@ lp_build_card (LpCtx *c, char *title, char *desc, char *site, gboolean loading)
 
 	gtk_widget_show_all (lp_card);
 	gtk_widget_hide (c->img_slot);	/* until an image arrives */
+
+	/* dock bottom-right of the main window, so it never lands over the chat
+	 * you're reading and never in screen centre */
+	if (parent_window)
+	{
+		gint px = 0, py = 0, pw = 0, ph = 0, cw = 0, ch = 0;
+		gtk_window_get_position (GTK_WINDOW (parent_window), &px, &py);
+		gtk_window_get_size (GTK_WINDOW (parent_window), &pw, &ph);
+		gtk_window_get_size (GTK_WINDOW (lp_card), &cw, &ch);
+		gtk_window_move (GTK_WINDOW (lp_card),
+						 px + pw - cw - 20, py + ph - ch - 20);
+	}
 }
 
 /* 1st stage: the page download finished */
@@ -403,6 +423,7 @@ blackbug_linkpreview_show (const char *url)
 				const char *start = base ? base + 1 : url;
 				gsize tlen = (q && q > start) ? (gsize) (q - start) : strlen (start);
 				char *title = g_strndup (start, tlen);
+				c->big = TRUE;	/* a real image: show it large, not a 96px chip */
 				lp_build_card (c, title[0] ? title : (char *) "image",
 							   NULL, (char *) "image", TRUE);
 				g_free (title);
@@ -443,4 +464,21 @@ blackbug_linkpreview_show (const char *url)
 	lp_build_card (c, NULL, NULL, NULL, TRUE);
 
 	g_child_watch_add (pid, lp_html_done, c);
+}
+
+/* Blackbug: automatic preview entry point. Dedups the same URL so a reprinted
+ * line (or the same link mentioned twice) doesn't re-fetch. Called from the
+ * live message path; the card itself never steals focus. */
+void
+blackbug_linkpreview_auto (const char *url)
+{
+	static char *last = NULL;
+
+	if (!url || !url[0])
+		return;
+	if (last && !strcmp (last, url))
+		return;
+	g_free (last);
+	last = g_strdup (url);
+	blackbug_linkpreview_show (url);
 }

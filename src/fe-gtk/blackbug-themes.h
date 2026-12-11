@@ -1,12 +1,13 @@
 /* CloudIRC colour themes (Blackbug fork of HexChat).
- * Five coordinated schemes mirroring Blackbug.IRC Neo: Midnight, Nord, Forest,
- * Lilac, Sakura. Each sets the window chrome colours (text fg/bg, marker,
- * highlight, new-data, away) and is applied live to every open window. */
+ * Coordinated dark schemes mirroring Blackbug.IRC Neo: Midnight, Nord, Forest,
+ * Sunset, Vapor, Ocean, Black & White. Each sets the window chrome colours
+ * (text fg/bg, marker, highlight, new-data, away) and is applied live to every
+ * open window. */
 
 #ifndef BLACKBUG_THEMES_H
 #define BLACKBUG_THEMES_H
 
-#define BLACKBUG_THEME_COUNT 6
+#define BLACKBUG_THEME_COUNT 7
 
 /* the display name of theme `idx` (0..BLACKBUG_THEME_COUNT-1), or NULL */
 const char *blackbug_theme_name (int idx);

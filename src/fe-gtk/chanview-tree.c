@@ -27,6 +27,7 @@ typedef struct
 } treeview;
 
 #include <gdk/gdk.h>
+#include <gdk/gdkkeysyms.h>
 
 /* shared muted "x" glyph for every tree row's close button */
 static GdkPixbuf *blackbug_tree_xpix = NULL;
@@ -134,6 +135,59 @@ cv_tree_search_changed_cb (GtkEntry *entry, GtkTreeView *view)
 		gtk_tree_view_expand_all (view);
 }
 
+/* find the first row carrying an unread/mention badge (COL_PULSE pixbuf) */
+static gboolean
+cv_tree_find_unread (GtkTreeModel *m, GtkTreeIter *parent, GtkTreeIter *out)
+{
+	GtkTreeIter it;
+	if (!gtk_tree_model_iter_children (m, &it, parent))
+		return FALSE;
+	do
+	{
+		GdkPixbuf *pulse = NULL;
+		gtk_tree_model_get (m, &it, COL_PULSE, &pulse, -1);
+		if (pulse)
+		{
+			g_object_unref (pulse);
+			*out = it;
+			return TRUE;
+		}
+		if (cv_tree_find_unread (m, &it, out))
+			return TRUE;
+	}
+	while (gtk_tree_model_iter_next (m, &it));
+	return FALSE;
+}
+
+/* Blackbug: Enter on an EMPTY search box jumps to the next unread conversation;
+ * Escape clears the box. Typing already filters-and-jumps via the tree's
+ * incremental search (selection change switches the conversation). */
+static gboolean
+cv_tree_search_key_cb (GtkWidget *entry, GdkEventKey *ev, chanview *cv)
+{
+	if (ev->keyval == GDK_Escape)
+	{
+		gtk_entry_set_text (GTK_ENTRY (entry), "");
+		return FALSE;
+	}
+	if ((ev->keyval == GDK_Return || ev->keyval == GDK_KP_Enter)
+		&& gtk_entry_get_text (GTK_ENTRY (entry))[0] == 0)
+	{
+		GtkTreeIter it;
+		GtkTreeView *view = ((treeview *) cv)->tree;
+		if (view && cv_tree_find_unread (GTK_TREE_MODEL (cv->store), NULL, &it))
+		{
+			GtkTreePath *path =
+				gtk_tree_model_get_path (GTK_TREE_MODEL (cv->store), &it);
+			gtk_tree_view_expand_to_path (view, path);
+			gtk_tree_view_set_cursor (view, path, NULL, FALSE);
+			gtk_tree_path_free (path);
+		}
+		return TRUE;
+	}
+	return FALSE;
+}
+
 #if GTK_CHECK_VERSION(2,16,0)
 static void
 cv_tree_search_icon_cb (GtkEntry *entry, gint pos, GdkEvent *event, gpointer d)
@@ -217,6 +271,57 @@ cv_tree_lines_expose (GtkWidget *view, GdkEventExpose *ev, gpointer unused)
 	return FALSE;
 }
 
+/* CloudIRC: show the per-row "×" close only on the row under the mouse. */
+static void
+cv_tree_xcell_data (GtkTreeViewColumn *col, GtkCellRenderer *rend,
+					GtkTreeModel *model, GtkTreeIter *iter, gpointer view)
+{
+	char *hov = g_object_get_data (G_OBJECT (view), "bb_hover_path");
+	GtkTreePath *p = gtk_tree_model_get_path (model, iter);
+	char *ps = p ? gtk_tree_path_to_string (p) : NULL;
+
+	g_object_set (rend, "pixbuf",
+				  (hov && ps && !strcmp (hov, ps)) ? blackbug_tree_xpix : NULL, NULL);
+	g_free (ps);
+	if (p)
+		gtk_tree_path_free (p);
+}
+
+static gboolean
+cv_tree_xhover (GtkWidget *view, GdkEventMotion *e, gpointer unused)
+{
+	GtkTreePath *p = NULL;
+	char *ps = NULL, *old;
+
+	gtk_tree_view_get_path_at_pos (GTK_TREE_VIEW (view), (int) e->x, (int) e->y,
+								   &p, NULL, NULL, NULL);
+	if (p)
+	{
+		ps = gtk_tree_path_to_string (p);
+		gtk_tree_path_free (p);
+	}
+	old = g_object_get_data (G_OBJECT (view), "bb_hover_path");
+	if ((ps && (!old || strcmp (old, ps))) || (!ps && old))
+	{
+		g_object_set_data_full (G_OBJECT (view), "bb_hover_path",
+								ps ? g_strdup (ps) : NULL, g_free);
+		gtk_widget_queue_draw (view);
+	}
+	g_free (ps);
+	return FALSE;
+}
+
+static gboolean
+cv_tree_xleave (GtkWidget *view, GdkEventCrossing *e, gpointer unused)
+{
+	if (g_object_get_data (G_OBJECT (view), "bb_hover_path"))
+	{
+		g_object_set_data_full (G_OBJECT (view), "bb_hover_path", NULL, NULL);
+		gtk_widget_queue_draw (view);
+	}
+	return FALSE;
+}
+
 static void
 cv_tree_init (chanview *cv)
 {
@@ -262,6 +367,23 @@ cv_tree_init (chanview *cv)
 	gtk_box_pack_start (GTK_BOX (vbox), win, TRUE, TRUE, 0);
 	gtk_widget_show (win);
 
+	/* CloudIRC: flatten the tree scrollbar — trough blends into the bg, slider a
+	 * hair lighter — so it matches the seamless chat side. */
+	{
+		GtkWidget *sb = gtk_scrolled_window_get_vscrollbar (GTK_SCROLLED_WINDOW (win));
+		if (sb)
+		{
+			GdkColor bg = colors[COL_BG], slider;
+			slider.red   = bg.red   + (guint16) ((65535 - bg.red)   * 0.16);
+			slider.green = bg.green + (guint16) ((65535 - bg.green) * 0.16);
+			slider.blue  = bg.blue  + (guint16) ((65535 - bg.blue)  * 0.16);
+			gtk_widget_modify_bg (sb, GTK_STATE_NORMAL, &slider);
+			gtk_widget_modify_bg (sb, GTK_STATE_PRELIGHT, &slider);
+			gtk_widget_modify_bg (sb, GTK_STATE_ACTIVE, &bg);
+			gtk_widget_modify_bg (sb, GTK_STATE_INSENSITIVE, &bg);
+		}
+	}
+
 	view = gtk_tree_view_new_with_model (GTK_TREE_MODEL (cv->store));
 	gtk_widget_set_name (view, "hexchat-tree");
 	if (cv->style)
@@ -302,10 +424,15 @@ cv_tree_init (chanview *cv)
 	renderer = gtk_cell_renderer_text_new ();
 	if (prefs.hex_gui_compact)
 		g_object_set (G_OBJECT (renderer), "ypad", 0, NULL);
+	/* CloudIRC: ellipsize long names so they NEVER push the count/× columns off
+	 * the right edge — the "x" close stays visible without widening the tree. */
+	g_object_set (G_OBJECT (renderer), "ellipsize", PANGO_ELLIPSIZE_END, NULL);
 	gtk_cell_renderer_text_set_fixed_height_from_font (GTK_CELL_RENDERER_TEXT (renderer), 1);
 	gtk_tree_view_column_pack_start(col, renderer, TRUE);
 	gtk_tree_view_column_set_attributes (col, renderer, "text", COL_NAME, "attributes", COL_ATTR, NULL);
 	gtk_tree_view_column_set_expand (col, TRUE);	/* push the "x" to the right edge */
+	gtk_tree_view_column_set_sizing (col, GTK_TREE_VIEW_COLUMN_FIXED);
+	gtk_tree_view_column_set_min_width (col, 20);
 	gtk_tree_view_append_column(GTK_TREE_VIEW(view), col);
 
 	/* CloudIRC: activity heartbeat column (pulse glyph, no message counts) */
@@ -317,7 +444,7 @@ cv_tree_init (chanview *cv)
 		gtk_tree_view_column_pack_start (pcol, prend, FALSE);
 		gtk_tree_view_column_set_attributes (pcol, prend, "pixbuf", COL_PULSE, NULL);
 		gtk_tree_view_column_set_sizing (pcol, GTK_TREE_VIEW_COLUMN_FIXED);
-		gtk_tree_view_column_set_fixed_width (pcol, 10);
+		gtk_tree_view_column_set_fixed_width (pcol, 22);
 		gtk_tree_view_append_column (GTK_TREE_VIEW (view), pcol);
 	}
 
@@ -328,11 +455,13 @@ cv_tree_init (chanview *cv)
 
 		if (!blackbug_tree_xpix)
 			blackbug_tree_xpix = blackbug_close_icon (16);
-		g_object_set (G_OBJECT (xrend), "pixbuf", blackbug_tree_xpix,
-						  "xpad", 3, "ypad", 0, NULL);
+		g_object_set (G_OBJECT (xrend), "xpad", 3, "ypad", 0, NULL);
 		gtk_tree_view_column_pack_start (xcol, xrend, FALSE);
+		/* × only on the hovered row (cleaner, less busy) */
+		gtk_tree_view_column_set_cell_data_func (xcol, xrend,
+												 cv_tree_xcell_data, view, NULL);
 		gtk_tree_view_column_set_sizing (xcol, GTK_TREE_VIEW_COLUMN_FIXED);
-		gtk_tree_view_column_set_fixed_width (xcol, 24);
+		gtk_tree_view_column_set_fixed_width (xcol, 20);
 		gtk_tree_view_append_column (GTK_TREE_VIEW (view), xcol);
 		((treeview *)cv)->xcol = xcol;
 	}
@@ -341,6 +470,12 @@ cv_tree_init (chanview *cv)
 							"changed", G_CALLBACK (cv_tree_sel_cb), cv);
 	g_signal_connect (G_OBJECT (view), "button-press-event",
 							G_CALLBACK (cv_tree_click_cb), cv);
+	/* hover tracking so the × only shows on the row under the mouse */
+	gtk_widget_add_events (view, GDK_POINTER_MOTION_MASK | GDK_LEAVE_NOTIFY_MASK);
+	g_signal_connect (G_OBJECT (view), "motion-notify-event",
+							G_CALLBACK (cv_tree_xhover), NULL);
+	g_signal_connect (G_OBJECT (view), "leave-notify-event",
+							G_CALLBACK (cv_tree_xleave), NULL);
 	g_signal_connect (G_OBJECT (view), "row-activated",
 							G_CALLBACK (cv_tree_activated_cb), NULL);
 	g_signal_connect (G_OBJECT (view), "scroll_event",
@@ -362,11 +497,16 @@ cv_tree_init (chanview *cv)
 	/* hook the search LINE up to this tree (substring, incremental) */
 	gtk_tree_view_set_enable_search (GTK_TREE_VIEW (view), TRUE);
 	gtk_tree_view_set_search_column (GTK_TREE_VIEW (view), COL_NAME);
+	/* CloudIRC: hover shows the full name (e.g. "NETWORK — yournick" or a long
+	 * channel name) when it's ellipsized in the slim tree. */
+	gtk_tree_view_set_tooltip_column (GTK_TREE_VIEW (view), COL_NAME);
 	gtk_tree_view_set_search_entry (GTK_TREE_VIEW (view), GTK_ENTRY (search));
 	gtk_tree_view_set_search_equal_func (GTK_TREE_VIEW (view),
 										 cv_tree_search_cb, NULL, NULL);
 	g_signal_connect (G_OBJECT (search), "changed",
 							G_CALLBACK (cv_tree_search_changed_cb), view);
+	g_signal_connect (G_OBJECT (search), "key-press-event",
+							G_CALLBACK (cv_tree_search_key_cb), cv);
 
 	((treeview *)cv)->tree = GTK_TREE_VIEW (view);
 	((treeview *)cv)->scrollw = vbox;	/* cleanup destroys the whole column */

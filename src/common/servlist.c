@@ -35,6 +35,7 @@
 #include "hexchatc.h"
 
 #include "servlist.h"
+#include "blackbug-crypt.h"	/* vault: encrypt saved passwords at rest */
 
 
 struct defaultserver
@@ -961,6 +962,7 @@ servlist_load (void)
 	char buf[2048];
 	int len;
 	ircnet *net = NULL;
+	gboolean vault_migrate = FALSE;	/* saw legacy plaintext while a key is armed */
 
 	/* simple migration we will keep for a short while */
 	char *oldfile = g_build_filename (get_xdir (), "servlist_.conf", NULL);
@@ -1002,7 +1004,12 @@ servlist_load (void)
 				net->real = g_strdup (buf + 2);
 				break;
 			case 'P':
-				net->pass = g_strdup (buf + 2);
+				/* vault: decrypt an "@V@" token; legacy plaintext passes
+				 * through unchanged. Empty if the key can't decrypt it. */
+				if (blackbug_vault_ready () && !blackbug_vault_is_token (buf + 2)
+					&& buf[2])
+					vault_migrate = TRUE;	/* upgrade this plaintext on save */
+				net->pass = blackbug_vault_decrypt (buf + 2);
 				break;
 			case 'L':
 				net->logintype = atoi (buf + 2);
@@ -1059,6 +1066,12 @@ servlist_load (void)
 			net = servlist_net_add (buf + 2, /* comment */ NULL, FALSE);
 	}
 	fclose (fp);
+
+	/* First unlock after enabling the vault: rewrite servlist.conf once so any
+	 * plaintext passwords become "@V@…" ciphertext right away, instead of
+	 * waiting for the next manual edit. */
+	if (vault_migrate)
+		servlist_save ();
 
 	return TRUE;
 }
@@ -1149,7 +1162,13 @@ servlist_save (void)
 		if (net->real)
 			fprintf (fp, "R=%s\n", net->real);
 		if (net->pass)
-			fprintf (fp, "P=%s\n", net->pass);
+		{
+			/* vault: store the password encrypted (@V@…) when the app-lock
+			 * key is available; otherwise write it plainly as before. */
+			char *enc = blackbug_vault_encrypt (net->pass);
+			fprintf (fp, "P=%s\n", enc ? enc : net->pass);
+			g_free (enc);
+		}
 		if (net->logintype)
 			fprintf (fp, "L=%d\n", net->logintype);
 		if (net->encoding)

@@ -30,6 +30,7 @@
 
 #ifndef WIN32
 #include <sys/wait.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 #endif
 
@@ -38,7 +39,10 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 
+#include <glib/gstdio.h>	/* g_fopen for the kick counter */
+
 #include "hexchat.h"
+#include "blackbug-version.h"
 #include "plugin.h"
 #include "ignore.h"
 #include "util.h"
@@ -54,12 +58,14 @@
 #include "server.h"
 #include "tree.h"
 #include "outbound.h"
+#include "blackbug-fancy.h"
 #include "chanopt.h"
 
 #define TBUFSIZE 4096
 
 static void help (session *sess, char *tbuf, char *helpcmd, int quiet);
 static int cmd_server (session *sess, char *tbuf, char *word[], char *word_eol[]);
+static char *bb_kick_reason (const char *given);	/* custom kick flavour */
 static void handle_say (session *sess, char *text, int check_spch);
 
 
@@ -1409,11 +1415,15 @@ static int
 cmd_mkick (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 {
 	multidata data;
+	char *fancy;
 
 	data.sess = sess;
-	data.reason = word_eol[2];
+	/* one shared custom reason (single counter bump) for the whole sweep */
+	fancy = bb_kick_reason (word_eol[2]);
+	data.reason = fancy ? fancy : word_eol[2];
 	tree_foreach (sess->usertree, (tree_traverse_func *)mkickops_cb, &data);
 	tree_foreach (sess->usertree, (tree_traverse_func *)mkick_cb, &data);
+	g_free (fancy);
 
 	return TRUE;
 }
@@ -2482,6 +2492,65 @@ cmd_join (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 	return FALSE;
 }
 
+/* Blackbug: custom kick flavour — a random quote, a persistent kick counter,
+ * and the 🐞 brand mark. Used only when the kicker doesn't type their own
+ * reason, so an explicit reason is always respected. */
+static const char *const bb_kick_quotes[] = {
+	"Mind the door on your way out",
+	"Swept out by the ladybug",
+	"This channel just got lighter",
+	"Taking out the trash",
+	"Flicked away like a crumb",
+	"Shown the exit, politely",
+	"Bug-squashed",
+	"Returned to sender",
+	"Buh-bye now",
+	"Catch you on another network",
+	"That's a wrap for you",
+	"Gently escorted out",
+};
+
+static int
+bb_next_kick_count (void)
+{
+	char path[1024];
+	int n = 0;
+	FILE *f;
+
+	g_snprintf (path, sizeof path, "%s" G_DIR_SEPARATOR_S "blackbug-kicks.conf",
+				get_xdir ());
+	f = g_fopen (path, "r");
+	if (f)
+	{
+		if (fscanf (f, "%d", &n) != 1)
+			n = 0;
+		fclose (f);
+	}
+	n++;
+	f = g_fopen (path, "w");
+	if (f)
+	{
+		fprintf (f, "%d\n", n);
+		fclose (f);
+	}
+	return n;
+}
+
+/* returns a freshly-allocated fancy reason, or NULL to use the given one */
+static char *
+bb_kick_reason (const char *given)
+{
+	const char *q;
+
+	if (given && *given)
+		return NULL;	/* the user typed their own reason — respect it */
+
+	q = bb_kick_quotes[g_random_int_range (0, G_N_ELEMENTS (bb_kick_quotes))];
+	/* "<quote> • kick #<n> 🐞" */
+	return g_strdup_printf ("%s \342\200\242 kick #%d \360\237\220\236",
+							q, bb_next_kick_count ());
+}
+
 static int
 cmd_kick (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 {
@@ -2489,7 +2558,10 @@ cmd_kick (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 	char *reason = word_eol[3];
 	if (*nick)
 	{
-		sess->server->p_kick (sess->server, sess->channel, nick, reason);
+		char *fancy = bb_kick_reason (reason);
+		sess->server->p_kick (sess->server, sess->channel, nick,
+							   fancy ? fancy : reason);
+		g_free (fancy);
 		return TRUE;
 	}
 	return FALSE;
@@ -2515,7 +2587,12 @@ cmd_kickban (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 		} else
 			ban (sess, tbuf, nick, "", (user && user->op));
 
-		sess->server->p_kick (sess->server, sess->channel, nick, reason);
+		{
+			char *fancy = bb_kick_reason (reason);
+			sess->server->p_kick (sess->server, sess->channel, nick,
+								   fancy ? fancy : reason);
+			g_free (fancy);
+		}
 
 		return TRUE;
 	}
@@ -2982,7 +3059,15 @@ cmd_nick (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 	if (*nick)
 	{
 		if (sess->server->connected)
+		{
+			/* CloudIRC: confirm the attempt in the active window, so a silent
+			 * server (taken/reserved nick) still gives you feedback. */
+			PrintTextf (sess->server->front_session
+							? sess->server->front_session : sess,
+						"\0034*\017 Requesting nick change to \002%s\002\342\200\246 "
+						"(the server will say here if it's taken/reserved)", nick);
 			sess->server->p_change_nick (sess->server, nick);
+		}
 		else
 		{
 			message_tags_data no_tags = MESSAGE_TAGS_DATA_INIT;
@@ -3334,6 +3419,349 @@ cmd_say (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 		return TRUE;
 	}
 	return FALSE;
+}
+
+/* Blackbug: /SYSINFO — a lightweight system-info line (no external plugin).
+ * Sent to the current channel if in one, otherwise printed locally. */
+/* Blackbug: read the paste config (endpoint + token) from blackbug-paste.conf
+ * in the config dir (key=value lines). Returns TRUE if both are present. */
+static int
+blackbug_paste_cfg (char *endpoint, int elen, char *token, int tlen)
+{
+	char path[1024], line[1024];
+	FILE *f;
+
+	endpoint[0] = 0;
+	token[0] = 0;
+	g_snprintf (path, sizeof path, "%s" G_DIR_SEPARATOR_S "blackbug-paste.conf",
+				get_xdir ());
+	f = g_fopen (path, "r");
+	if (!f)
+		return FALSE;
+	while (fgets (line, sizeof line, f))
+	{
+		char *p = strchr (line, '=');
+		if (!p)
+			continue;
+		*p++ = 0;
+		g_strchomp (p);
+		g_strstrip (line);
+		if (!strcmp (line, "endpoint"))
+			g_strlcpy (endpoint, p, elen);
+		else if (!strcmp (line, "token"))
+			g_strlcpy (token, p, tlen);
+	}
+	fclose (f);
+	return (endpoint[0] && token[0]);
+}
+
+/* Upload raw bytes as a paste to the configured endpoint and drop the returned
+ * URL into the input box. Uploads via curl (same as avatar fetches) so there's
+ * no extra linkage. Returns TRUE on success. Callable from the GTK clipboard
+ * handler (long-text / image paste) as well as /paste. */
+int
+blackbug_paste_bytes (session *sess, const char *name, const char *mime,
+					  const char *data, int len)
+{
+	char endpoint[512], token[256], tmp[1024], authhdr[300], atpath[1030];
+	char *b64 = NULL, *json = NULL, *out = NULL;
+	gint status = 0;
+	int ok = FALSE;
+
+	if (!blackbug_paste_cfg (endpoint, sizeof endpoint, token, sizeof token))
+	{
+		PrintText (sess, "\0034*\017 Paste is not set up. Create "
+				   "blackbug-paste.conf with 'endpoint=' and 'token=' lines "
+				   "(or use Blackbug Settings).");
+		return FALSE;
+	}
+	if (!data || len <= 0)
+		return FALSE;
+
+	b64 = g_base64_encode ((const guchar *) data, len);
+	json = g_strdup_printf ("{\"name\":\"%s\",\"mime\":\"%s\",\"content\":\"%s\"}",
+							name, mime, b64);
+
+	g_snprintf (tmp, sizeof tmp, "%s" G_DIR_SEPARATOR_S "blackbug-paste.tmp",
+				get_xdir ());
+	if (g_file_set_contents (tmp, json, -1, NULL))
+	{
+		char *argv[14];
+		int i = 0;
+		g_snprintf (authhdr, sizeof authhdr, "Authorization: Bearer %s", token);
+		g_snprintf (atpath, sizeof atpath, "@%s", tmp);
+		argv[i++] = "curl";
+		argv[i++] = "-s";
+		argv[i++] = "-X"; argv[i++] = "POST";
+		argv[i++] = "-H"; argv[i++] = "Content-Type: application/json";
+		argv[i++] = "-H"; argv[i++] = authhdr;
+		argv[i++] = "--data-binary"; argv[i++] = atpath;
+		argv[i++] = endpoint;
+		argv[i] = NULL;
+
+		/* NB: standard_error MUST be NULL when STDERR_TO_DEV_NULL is set, or
+		 * glib asserts and g_spawn_sync returns FALSE ("could not run curl"). */
+		if (g_spawn_sync (NULL, argv, NULL,
+						  G_SPAWN_SEARCH_PATH | G_SPAWN_STDERR_TO_DEV_NULL,
+						  NULL, NULL, &out, NULL, &status, NULL) && out)
+		{
+			char *u = strstr (out, "\"url\":\"");
+			if (u)
+			{
+				char *end;
+				u += 7;
+				end = strchr (u, '"');
+				if (end)
+				{
+					*end = 0;
+					fe_set_inputbox_contents (sess, u);	/* ready to send */
+					PrintTextf (sess, "\0033*\017 Pasted \342\206\222 %s "
+								"(in your input box \342\200\224 Enter to share)",
+								u);
+					ok = TRUE;
+				}
+			}
+			if (!ok)
+				PrintText (sess, "\0034*\017 Paste upload failed (bad response "
+						   "from the server).");
+		}
+		else
+			PrintText (sess, "\0034*\017 Paste upload failed (could not run "
+					   "curl).");
+		g_unlink (tmp);
+	}
+
+	g_free (out);
+	g_free (json);
+	g_free (b64);
+	return ok;
+}
+
+/* Blackbug: anonymous usage ping. On startup we tell app.blackbug.org that an
+ * install exists so blackbug.org can count clients. PRIVACY: a random per-install
+ * id (made once, stored in <config>/blackbug-ping.id), the version and "linux" —
+ * never a nick, account or anything personal. Fire-and-forget via curl. Opt out
+ * with  /set blackbug_ping 0 . */
+void
+blackbug_ping_send (void)
+{
+	char idpath[1024], id[33], body[256];
+	char *argv[14];
+	gchar *stored = NULL;
+	gsize len = 0;
+	int i;
+
+	if (!prefs.hex_blackbug_ping)
+		return;
+
+	g_snprintf (idpath, sizeof idpath, "%s" G_DIR_SEPARATOR_S "blackbug-ping.id",
+				get_xdir ());
+	if (g_file_get_contents (idpath, &stored, &len, NULL) && stored && len >= 8)
+	{
+		g_strlcpy (id, g_strstrip (stored), sizeof id);
+	}
+	else
+	{
+		for (i = 0; i < 32; i++)
+			id[i] = "0123456789abcdef"[g_random_int_range (0, 16)];
+		id[32] = 0;
+		g_file_set_contents (idpath, id, -1, NULL);
+	}
+	g_free (stored);
+
+	g_snprintf (body, sizeof body,
+				"{\"id\":\"%s\",\"v\":\"%s\",\"os\":\"linux\"}", id, BLACKBUG_VERSION);
+
+	i = 0;
+	argv[i++] = "curl";
+	argv[i++] = "-s";
+	argv[i++] = "-m"; argv[i++] = "10";
+	argv[i++] = "-X"; argv[i++] = "POST";
+	argv[i++] = "-H"; argv[i++] = "Content-Type: application/json";
+	argv[i++] = "--data"; argv[i++] = body;
+	argv[i++] = "https://app.blackbug.org/api/ping";
+	argv[i] = NULL;
+
+	g_spawn_async (NULL, argv, NULL,
+				   G_SPAWN_SEARCH_PATH | G_SPAWN_STDOUT_TO_DEV_NULL
+				   | G_SPAWN_STDERR_TO_DEV_NULL,
+				   NULL, NULL, NULL, NULL);
+}
+
+/* /PASTE [text] — upload the given text (or the input box contents). */
+static int
+cmd_paste (struct session *sess, char *tbuf, char *word[], char *word_eol[])
+{
+	const char *src;
+	char *owned = NULL;
+
+	if (word_eol[2][0])
+		src = word_eol[2];					/* /paste some text */
+	else
+		src = owned = fe_get_inputbox_contents (sess);	/* current input */
+
+	if (!src || !src[0])
+		PrintText (sess, "\0034*\017 Nothing to paste \342\200\224 type text "
+				   "after /paste or in the input box first.");
+	else
+		blackbug_paste_bytes (sess, "paste.txt", "text/plain", src,
+							  (int) strlen (src));
+
+	g_free (owned);
+	return TRUE;
+}
+
+static int
+cmd_sysinfo (struct session *sess, char *tbuf, char *word[], char *word_eol[])
+{
+	char cpu[160], up[48], line[700], ln[256];
+	char distro[96], kernel[96], host[80];
+	char memstr[64], diskstr[64], loadstr[48];
+	double mem_total = 0, mem_avail = 0;
+	int cores = 0;
+	FILE *f;
+	char *p;
+
+	g_strlcpy (cpu, "?", sizeof cpu);
+	g_strlcpy (up,  "?", sizeof up);
+	g_strlcpy (distro, "Linux", sizeof distro);
+	g_strlcpy (kernel, "?", sizeof kernel);
+	g_strlcpy (host, "?", sizeof host);
+	g_strlcpy (memstr, "?", sizeof memstr);
+	g_strlcpy (diskstr, "?", sizeof diskstr);
+	g_strlcpy (loadstr, "?", sizeof loadstr);
+
+	/* distro pretty name */
+	if ((f = fopen ("/etc/os-release", "r")))
+	{
+		while (fgets (ln, sizeof ln, f))
+			if (!strncmp (ln, "PRETTY_NAME=", 12))
+			{
+				p = ln + 12;
+				if (*p == '"') p++;
+				g_strlcpy (distro, p, sizeof distro);
+				g_strchomp (distro);
+				p = strchr (distro, '"');
+				if (p) *p = 0;
+				break;
+			}
+		fclose (f);
+	}
+	/* kernel release + hostname */
+	if ((f = fopen ("/proc/sys/kernel/osrelease", "r")))
+	{
+		if (fgets (kernel, sizeof kernel, f)) g_strchomp (kernel);
+		fclose (f);
+	}
+	if (gethostname (host, sizeof host) != 0)
+		g_strlcpy (host, "?", sizeof host);
+
+	/* CPU model + core count */
+	if ((f = fopen ("/proc/cpuinfo", "r")))
+	{
+		while (fgets (ln, sizeof ln, f))
+		{
+			if (!strncmp (ln, "processor", 9))
+				cores++;
+			else if (cpu[0] == '?' && !strncmp (ln, "model name", 10)
+					 && (p = strchr (ln, ':')))
+			{
+				p++;
+				while (*p == ' ' || *p == '\t') p++;
+				g_strlcpy (cpu, p, sizeof cpu);
+				g_strchomp (cpu);
+			}
+		}
+		fclose (f);
+	}
+	/* RAM: used / total */
+	if ((f = fopen ("/proc/meminfo", "r")))
+	{
+		while (fgets (ln, sizeof ln, f))
+		{
+			if (!strncmp (ln, "MemTotal:", 9))
+				mem_total = atol (ln + 9) / 1048576.0;
+			else if (!strncmp (ln, "MemAvailable:", 13))
+				mem_avail = atol (ln + 13) / 1048576.0;
+		}
+		fclose (f);
+	}
+	if (mem_total > 0)
+		g_snprintf (memstr, sizeof memstr, "%.1f/%.1f GB",
+					mem_total - mem_avail, mem_total);
+	/* load average */
+	if ((f = fopen ("/proc/loadavg", "r")))
+	{
+		double l1 = 0, l5 = 0, l15 = 0;
+		if (fscanf (f, "%lf %lf %lf", &l1, &l5, &l15) == 3)
+			g_snprintf (loadstr, sizeof loadstr, "%.2f %.2f %.2f", l1, l5, l15);
+		fclose (f);
+	}
+	/* uptime */
+	if ((f = fopen ("/proc/uptime", "r")))
+	{
+		double s = 0;
+		if (fscanf (f, "%lf", &s) == 1)
+		{
+			long t = (long) s;
+			g_snprintf (up, sizeof up, "%ldd %ldh %ldm",
+						t / 86400, (t % 86400) / 3600, (t % 3600) / 60);
+		}
+		fclose (f);
+	}
+	/* disk free on the LARGEST real filesystem (the data/home drive — not a
+	 * cramped root or a tmpfs) */
+	{
+		FILE *mf = fopen ("/proc/mounts", "r");
+		char best_mp[128] = "/";
+		double best_total = 0, best_free = 0;
+
+		if (mf)
+		{
+			char dev[128], mp[128], fstype[64], mline[512];
+			struct statvfs vfs;
+			while (fgets (mline, sizeof mline, mf))
+			{
+				double total;
+				if (sscanf (mline, "%127s %127s %63s", dev, mp, fstype) != 3)
+					continue;
+				/* skip virtual / pseudo filesystems */
+				if (!strcmp (fstype, "tmpfs") || !strcmp (fstype, "devtmpfs") ||
+					!strcmp (fstype, "proc") || !strcmp (fstype, "sysfs") ||
+					!strcmp (fstype, "efivarfs") || !strcmp (fstype, "cgroup") ||
+					!strcmp (fstype, "cgroup2") || !strcmp (fstype, "squashfs") ||
+					!strcmp (fstype, "devpts") || !strcmp (fstype, "mqueue") ||
+					!strcmp (fstype, "overlay") || !strcmp (fstype, "ramfs") ||
+					!strcmp (fstype, "autofs") || !strcmp (fstype, "fusectl"))
+					continue;
+				if (statvfs (mp, &vfs) != 0 || vfs.f_blocks == 0)
+					continue;
+				total = (double) vfs.f_blocks * vfs.f_frsize;
+				if (total > best_total)
+				{
+					best_total = total;
+					best_free = (double) vfs.f_bavail * vfs.f_frsize;
+					g_strlcpy (best_mp, mp, sizeof best_mp);
+				}
+			}
+			fclose (mf);
+		}
+		if (best_total > 0)
+			g_snprintf (diskstr, sizeof diskstr, "%s %.0f/%.0f GB free",
+						best_mp, best_free / 1e9, best_total / 1e9);
+	}
+
+	g_snprintf (line, sizeof line,
+		"Blackbug.IRC %s \360\237\220\236 | %s | kernel %s | host %s | "
+		"CPU: %s (%d cores) | load %s | RAM: %s | Disk /: %s | up %s",
+		BLACKBUG_VERSION, distro, kernel, host, cpu, cores,
+		loadstr, memstr, diskstr, up);
+
+	if (sess->type == SESS_CHANNEL && sess->channel[0])
+		handle_say (sess, line, FALSE);	/* share it in the channel */
+	else
+		PrintText (sess, line);			/* just show it locally */
+	return TRUE;
 }
 
 static int
@@ -3980,6 +4408,118 @@ cmd_voice (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 	}
 }
 
+/* Blackbug: should an alert (beep / tray flash) stay silent right now?
+ * TRUE when do-not-disturb is on, this channel is /mute'd, or we're inside
+ * the quiet-hours window. sess may be NULL (then only global rules apply). */
+int
+blackbug_alert_quiet (session *sess)
+{
+	time_t now;
+	struct tm *lt;
+	int h, s, e;
+
+	if (prefs.hex_blackbug_dnd)
+		return TRUE;
+	if (sess && sess->blackbug_muted)
+		return TRUE;
+	if (!prefs.hex_blackbug_quiet_enable)
+		return FALSE;
+
+	now = time (NULL);
+	lt = localtime (&now);
+	if (!lt)
+		return FALSE;
+	h = lt->tm_hour;
+	s = prefs.hex_blackbug_quiet_start;
+	e = prefs.hex_blackbug_quiet_end;
+	if (s == e)
+		return FALSE;				/* empty window */
+	if (s < e)
+		return (h >= s && h < e);
+	return (h >= s || h < e);		/* window wraps past midnight */
+}
+
+static int
+cmd_mute (struct session *sess, char *tbuf, char *word[], char *word_eol[])
+{
+	char *sub = word[2];
+
+	if (!g_ascii_strcasecmp (sub, "all") || !g_ascii_strcasecmp (sub, "dnd"))
+	{
+		prefs.hex_blackbug_dnd = !prefs.hex_blackbug_dnd;
+		PrintTextf (sess, "\0038Blackbug:\017 do-not-disturb (mute everything) is now %s",
+					prefs.hex_blackbug_dnd ? "\0034ON\017" : "\0033off\017");
+		return TRUE;
+	}
+	if (!g_ascii_strcasecmp (sub, "hours"))
+	{
+		if (!word[3][0] || !g_ascii_strcasecmp (word[3], "off"))
+		{
+			prefs.hex_blackbug_quiet_enable = 0;
+			PrintText (sess, "\0038Blackbug:\017 quiet hours disabled");
+		}
+		else
+		{
+			prefs.hex_blackbug_quiet_start = atoi (word[3]);
+			if (word[4][0])
+				prefs.hex_blackbug_quiet_end = atoi (word[4]);
+			prefs.hex_blackbug_quiet_enable = 1;
+			PrintTextf (sess, "\0038Blackbug:\017 quiet hours %02d:00-%02d:00 enabled",
+						prefs.hex_blackbug_quiet_start, prefs.hex_blackbug_quiet_end);
+		}
+		return TRUE;
+	}
+	if (!g_ascii_strcasecmp (sub, "status"))
+	{
+		PrintTextf (sess, "\0038Blackbug:\017 this tab %s \302\267 do-not-disturb %s \302\267 quiet hours %s (%02d:00-%02d:00)",
+					sess->blackbug_muted ? "\0034muted\017" : "\0033audible\017",
+					prefs.hex_blackbug_dnd ? "\0034ON\017" : "off",
+					prefs.hex_blackbug_quiet_enable ? "\0033on\017" : "off",
+					prefs.hex_blackbug_quiet_start, prefs.hex_blackbug_quiet_end);
+		return TRUE;
+	}
+
+	/* no sub-command: toggle mute for the current channel/tab */
+	sess->blackbug_muted = !sess->blackbug_muted;
+	PrintTextf (sess, "\0038Blackbug:\017 %s is now %s",
+				sess->channel[0] ? sess->channel : "this tab",
+				sess->blackbug_muted ? "\0034muted\017 \342\200\224 no beeps or tray flash"
+									  : "\0033audible\017 again");
+	return TRUE;
+}
+
+static int
+cmd_fancy (struct session *sess, char *tbuf, char *word[], char *word_eol[])
+{
+	const char *style = word[2];
+	const char *text = word_eol[3];
+	char *out;
+
+	if (!style[0])
+	{
+		PrintTextf (sess, "\0038Fancy:\017 /fancy <style> [text] \342\200\224 styles: \0032%s\017",
+					blackbug_fancy_list ());
+		return TRUE;
+	}
+	if (!text[0])
+		text = fe_get_inputbox_contents (sess);	/* not owned — don't free */
+	if (!text || !text[0])
+	{
+		PrintText (sess, "\0038Fancy:\017 nothing to convert (type some text).");
+		return TRUE;
+	}
+	out = blackbug_fancy_text (style, text);
+	if (!out)
+	{
+		PrintTextf (sess, "\0038Fancy:\017 unknown style '\0034%s\017'. Try: \0032%s\017",
+					style, blackbug_fancy_list ());
+		return TRUE;
+	}
+	fe_set_inputbox_contents (sess, out);	/* drop it in the input box, ready to send */
+	g_free (out);
+	return TRUE;
+}
+
 /* *MUST* be kept perfectly sorted for the bsearch to work */
 const struct commands xc_cmds[] = {
 	{"ADDBUTTON", cmd_addbutton, 0, 0, 1,
@@ -4047,6 +4587,8 @@ const struct commands xc_cmds[] = {
 #if 0
 	{"EXPORTCONF", cmd_exportconf, 0, 0, 1, N_("EXPORTCONF, exports HexChat settings")},
 #endif
+	{"FANCY", cmd_fancy, 0, 0, 1,
+	 N_("FANCY <style> [text], restyle text in fancy unicode (script, fraktur, double, mono, wide, bubble, bold, italic, smallcaps) into your input box")},
 	{"FLUSHQ", cmd_flushq, 0, 0, 1,
 	 N_("FLUSHQ, flushes the current server's send queue")},
 	{"GATE", cmd_gate, 0, 0, 1,
@@ -4105,6 +4647,8 @@ const struct commands xc_cmds[] = {
 	{"MOP", cmd_mop, 1, 1, 1,
 	 N_("MOP, Mass op's all users in the current channel (needs chanop)")},
 	{"MSG", cmd_msg, 0, 0, 1, N_("MSG <nick> <message>, sends a private message, message \".\" to send to last nick or prefix with \"=\" for dcc chat")},
+	{"MUTE", cmd_mute, 0, 0, 1,
+	 N_("MUTE, silence this channel's alerts; MUTE ALL = do-not-disturb; MUTE HOURS <start> <end> = quiet hours; MUTE STATUS")},
 
 	{"NAMES", cmd_names, 1, 0, 1,
 	 N_("NAMES [channel], Lists the nicks on the channel")},
@@ -4121,6 +4665,8 @@ const struct commands xc_cmds[] = {
 	 N_("OP <nick>, gives chanop status to the nick (needs chanop)")},
 	{"PART", cmd_part, 1, 1, 0,
 	 N_("PART [<channel>] [<reason>], leaves the channel, by default the current one")},
+	{"PASTE", cmd_paste, 0, 0, 1,
+	 N_("PASTE [<text>], uploads the text (or the input box) to the Blackbug paste bin and gives you the link")},
 	{"PING", cmd_ping, 1, 0, 1,
 	 N_("PING <nick | channel>, CTCP pings nick or channel")},
 	{"QUERY", cmd_query, 0, 0, 1,
@@ -4162,6 +4708,8 @@ const struct commands xc_cmds[] = {
 	{"SETTAB", cmd_settab, 0, 0, 1, N_("SETTAB <new name>, change a tab's name, tab_trunc limit still applies")},
 	{"SETTEXT", cmd_settext, 0, 0, 1, N_("SETTEXT <new text>, replace the text in the input box")},
 	{"SPLAY", cmd_splay, 0, 0, 1, "SPLAY <soundfile>"},
+	{"SYSINFO", cmd_sysinfo, 0, 0, 1,
+	 N_("SYSINFO, show Blackbug.IRC version + OS/CPU/RAM/uptime (sent to the channel, or shown locally)")},
 	{"TOPIC", cmd_topic, 1, 1, 1,
 	 N_("TOPIC [<topic>], sets the topic if one is given, else shows the current topic")},
 	{"TRAY", cmd_tray, 0, 0, 1,
@@ -4778,6 +5326,36 @@ command_insert_vars (session *sess, char *cmd)
 	return g_string_free (expanded, FALSE);
 }
 
+/* Blackbug: confirmation gate for dangerous commands. Returns a short
+ * description of what the command will do, or NULL if it's not dangerous. */
+static int bb_confirm_bypass = FALSE;
+
+static const char *
+bb_dangerous_desc (const char *c)
+{
+	if (!g_ascii_strcasecmp (c, "MKICK"))    return "kick EVERYONE in this channel";
+	if (!g_ascii_strcasecmp (c, "MKICKOPS")) return "kick all OPS in this channel";
+	if (!g_ascii_strcasecmp (c, "DIE"))      return "SHUT DOWN the IRC server (oper)";
+	if (!g_ascii_strcasecmp (c, "RESTART"))  return "RESTART the IRC server (oper)";
+	if (!g_ascii_strcasecmp (c, "KILL"))     return "forcibly disconnect a user (oper)";
+	if (!g_ascii_strcasecmp (c, "GLINE"))    return "set a network-wide ban (oper)";
+	if (!g_ascii_strcasecmp (c, "KLINE"))    return "set a server-wide ban (oper)";
+	if (!g_ascii_strcasecmp (c, "ZLINE"))    return "set a network IP ban (oper)";
+	if (!g_ascii_strcasecmp (c, "DLINE"))    return "set a server IP ban (oper)";
+	if (!g_ascii_strcasecmp (c, "SHUN"))     return "silence a user network-wide (oper)";
+	if (!g_ascii_strcasecmp (c, "CLEARLOGS"))return "ERASE your saved chat logs";
+	return NULL;
+}
+
+/* re-run a command after the user confirmed it (skips the gate once) */
+void
+bb_run_confirmed_command (session *sess, char *cmd, int check_spch)
+{
+	bb_confirm_bypass = TRUE;
+	handle_command (sess, cmd, check_spch);
+	bb_confirm_bypass = FALSE;
+}
+
 /* handle a command, without the '/' prefix */
 
 int
@@ -4820,6 +5398,17 @@ handle_command (session *sess, char *cmd, int check_spch)
 	if (int_cmd && !int_cmd->handle_quotes)
 	{
 		process_data_init (pdibuf, cmd, word, word_eol, FALSE, FALSE);
+	}
+
+	/* Blackbug: confirm dangerous commands before they fire */
+	if (!bb_confirm_bypass)
+	{
+		const char *danger = bb_dangerous_desc (word[1]);
+		if (danger)
+		{
+			fe_confirm_command (sess, cmd, check_spch, danger);
+			goto xit;	/* wait for the user's yes/no */
+		}
 	}
 
 	if (check_spch && prefs.hex_input_perc_color)

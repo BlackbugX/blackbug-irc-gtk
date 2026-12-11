@@ -841,68 +841,86 @@ pevt_stdrplcmd_help
 WhoIs Authenticated
 XP_TE_WHOIS_AUTH
 pevt_whoisauth_help
-%C23*%O$t%C28[%C18$1%C28]%O $2 %C18$3%O
+ %C14│%O  %C14%Baccount:    %O%C18$3%O %C14(services)%O
 n3
 
 WhoIs Away Line
 XP_TE_WHOIS5
 pevt_whois5_help
-%C23*%O$t%C28[%C18$1%C28]%C is away %C30(%C23$2%O%C30)%O
+ %C14│%O  %C14%Baway:       %O$2%O
 2
 
 WhoIs Channel/Oper Line
 XP_TE_WHOIS2
 pevt_whois2_help
-%C23*%O$t%C28[%C18$1%C28]%O $2
+ %C14│%O  %C14%Bchannels:   %O%C24$2%O
 n2
 
 WhoIs End
 XP_TE_WHOIS6
 pevt_whois6_help
-%C23*%O$t%C28[%C18$1%C28] %OEnd of WHOIS list.
+ %C14╰──%O
 1
 
 WhoIs Identified
 XP_TE_WHOIS_ID
 pevt_whoisid_help
-%C23*%O$t%C28[%C18$1%C28]%O $2
+ %C14│%O  %C14%Bidentified: %O%C18$2%O
 n2
 
 WhoIs Idle Line
 XP_TE_WHOIS4
 pevt_whois4_help
-%C23*%O$t%C28[%C18$1%C28]%O idle %C23$2%O
+ %C14│%O  %C14%Bidle:       %O$2%O
 2
 
 WhoIs Idle Line with Signon
 XP_TE_WHOIS4T
 pevt_whois4t_help
-%C23*%O$t%C28[%C18$1%C28]%O idle %C23$2%O, signon: %C23$3%O
+ %C14│%O  %C14%Bidle:       %O$2%O%C14, signon %O$3%O
 3
 
 WhoIs Name Line
 XP_TE_WHOIS1
 pevt_whois1_help
-%C23*%O$t%C28[%C18$1%C28] %C30(%C24$2@$3%C30)%O: %C18$4%O
+ %C03╭─%O %C14whois%O ─ %B$1%B %C11($2@$3)%O\n %C14│%O  %C14%Bircname:    %O$4%O
 n4
 
 WhoIs Real Host
 XP_TE_WHOIS_REALHOST
 pevt_whoisrealhost_help
-%C23*%O$t%C28[%C18$1%C28]%O Real Host: %C23$2%O, Real IP: %C30[%C23$3%C30]%O
+ %C14│%O  %C14%Bactual host:%O %C11$2%O %C14ip %O%C11$3%O
 4
 
 WhoIs Server Line
 XP_TE_WHOIS3
 pevt_whois3_help
-%C23*%O$t%C28[%C18$1%C28]%O %C29$2%O
+ %C14│%O  %C14%Bserver:     %O%C11$2%O
 n2
 
 WhoIs Special
 XP_TE_WHOIS_SPECIAL
 pevt_whoisid_help
-%C23*%O$t%C28[%C18$1%C28]%O $2
+ %C14│%O  %C14%Bspecial:    %O$2%O
 n3
+
+WhoIs Operator Line
+XP_TE_WHOIS_OPER
+pevt_whoisid_help
+ %C14│%O  %C14%Boper:       %O%C20$2%O
+n2
+
+WhoIs Secure Line
+XP_TE_WHOIS_SECURE
+pevt_whoisid_help
+ %C14│%O  %C14%Bsecure:     %O%C19$2%O
+n2
+
+WhoIs Bot Line
+XP_TE_WHOIS_BOT
+pevt_whoisid_help
+ %C14│%O  %C14%Bbot:        %O%C25$2%O
+n2
 
 You Join
 XP_TE_UJOIN

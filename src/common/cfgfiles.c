@@ -598,6 +598,15 @@ const struct prefs vars[] =
 	{"text_search_highlight_all", P_OFFINT (hex_text_search_highlight_all), TYPE_BOOL},
 	{"text_search_follow", P_OFFINT (hex_text_search_follow), TYPE_BOOL},
 	{"text_search_regexp", P_OFFINT (hex_text_search_regexp), TYPE_BOOL},
+	{"blackbug_autoaway", P_OFFINT (hex_blackbug_autoaway), TYPE_BOOL},
+	{"blackbug_autoaway_mins", P_OFFINT (hex_blackbug_autoaway_mins), TYPE_INT},
+	{"blackbug_linkpreview_auto", P_OFFINT (hex_blackbug_linkpreview_auto), TYPE_BOOL},
+	{"blackbug_ping", P_OFFINT (hex_blackbug_ping), TYPE_BOOL},
+	{"blackbug_dnd", P_OFFINT (hex_blackbug_dnd), TYPE_BOOL},
+	{"blackbug_quiet_enable", P_OFFINT (hex_blackbug_quiet_enable), TYPE_BOOL},
+	{"blackbug_quiet_start", P_OFFINT (hex_blackbug_quiet_start), TYPE_INT},
+	{"blackbug_quiet_end", P_OFFINT (hex_blackbug_quiet_end), TYPE_INT},
+	{"text_emoji", P_OFFINT (hex_text_emoji), TYPE_BOOL},
 	{"text_show_marker", P_OFFINT (hex_text_show_marker), TYPE_BOOL},
 	{"text_show_sep", P_OFFINT (hex_text_show_sep), TYPE_BOOL},
 	{"text_spell_langs", P_OFFSET (hex_text_spell_langs), TYPE_STR},
@@ -822,6 +831,13 @@ load_default_config(void)
 	prefs.hex_text_indent = 1;
 	prefs.hex_text_replay = 1;
 	prefs.hex_text_search_follow = 1;
+	prefs.hex_text_emoji = 1;
+	prefs.hex_blackbug_autoaway = 1;
+	prefs.hex_blackbug_autoaway_mins = 15;
+	prefs.hex_blackbug_linkpreview_auto = 1;	/* auto-preview links in the viewed channel */
+	prefs.hex_blackbug_ping = 1;			/* anonymous install ping to app.blackbug.org */
+	prefs.hex_blackbug_quiet_start = 23;	/* quiet hours default 23:00-07:00 */
+	prefs.hex_blackbug_quiet_end = 7;
 	prefs.hex_text_show_marker = 1;
 	prefs.hex_text_show_sep = 1;
 	prefs.hex_text_stripcolor_replay = 1;
@@ -1018,6 +1034,27 @@ load_config (void)
 	while (vars[i].name);
 
 	g_free (cfg);
+
+	/* Blackbug: a mention must never yank the window in front of whatever you're
+	 * doing (terminal, browser, video). The visual flash is already a no-op and
+	 * the tray is gone; the one thing left that can surface the window is the
+	 * system bell — gdk_beep()/XBell on an unfocused window makes many WMs mark
+	 * it "urgent" and raise it. So we force every demand-attention alert off at
+	 * load, regardless of the saved config: notifications are in-app only (the
+	 * 🔔 feed + tab badges), steady at the back until you click. */
+	prefs.hex_input_beep_hilight = 0;
+	prefs.hex_input_beep_priv    = 0;
+	prefs.hex_input_beep_chans   = 0;
+	prefs.hex_input_flash_hilight = 0;
+	prefs.hex_input_flash_priv    = 0;
+	prefs.hex_input_flash_chans   = 0;
+	prefs.hex_input_balloon_hilight = 0;	/* no desktop toast either */
+	prefs.hex_input_balloon_priv    = 0;
+	prefs.hex_input_balloon_chans   = 0;
+
+	/* Blackbug: quit in one go — closing the window (X) or File ▸ Quit exits
+	 * immediately, with no "Are you sure you want to quit?" confirmation. */
+	prefs.hex_gui_quit_dialog = 0;
 
 	if (prefs.hex_gui_win_height < 138)
 		prefs.hex_gui_win_height = 138;

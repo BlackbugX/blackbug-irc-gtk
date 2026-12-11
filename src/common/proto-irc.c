@@ -582,10 +582,11 @@ process_numeric (session * sess, int n,
 	case 311:	/* WHOIS 1st line */
 		serv->inside_whois = 1;
 		inbound_user_info_start (sess, word[4], tags_data);
-		if (!serv->skip_next_whois || serv->whois_want_card)
+		if (serv->whois_want_card)
 		{
-			/* CloudIRC: begin collecting this whois for the profile card
-			 * (also when the text output is hidden, for a card-only whois) */
+			/* CloudIRC: collect this whois for the profile card ONLY when a
+			 * card was asked for (right-click profile). A plain /WHOIS keeps
+			 * its text output and pops no second profile window. */
 			memset (&blackbug_wc, 0, sizeof blackbug_wc);
 			blackbug_wc.idle = -1;
 			blackbug_wc_serv = serv;
@@ -659,14 +660,34 @@ process_numeric (session * sess, int n,
 		serv->inside_whois = 0;
 		break;
 
-	case 313:
+	case 313:	/* Blackbug: IRC operator — own line, not folded into "channels:" */
+		if (!serv->skip_next_whois)
+			EMIT_SIGNAL_TIMESTAMP (XP_TE_WHOIS_OPER, whois_sess, word[4],
+										  word_eol[5][0] == ':' ? word_eol[5] + 1 : word_eol[5], NULL, NULL, 0,
+										  tags_data->timestamp);
+		break;
+
 	case 319:
-		if (n == 319 && blackbug_wc_serv == serv)
+		if (blackbug_wc_serv == serv)
 			g_strlcpy (blackbug_wc.channels,
 					   word_eol[5][0] == ':' ? word_eol[5] + 1 : word_eol[5],
 					   sizeof blackbug_wc.channels);
 		if (!serv->skip_next_whois)
 			EMIT_SIGNAL_TIMESTAMP (XP_TE_WHOIS2, whois_sess, word[4],
+										  word_eol[5][0] == ':' ? word_eol[5] + 1 : word_eol[5], NULL, NULL, 0,
+										  tags_data->timestamp);
+		break;
+
+	case 335:	/* Blackbug: is a bot */
+		if (!serv->skip_next_whois)
+			EMIT_SIGNAL_TIMESTAMP (XP_TE_WHOIS_BOT, whois_sess, word[4],
+										  word_eol[5][0] == ':' ? word_eol[5] + 1 : word_eol[5], NULL, NULL, 0,
+										  tags_data->timestamp);
+		break;
+
+	case 671:	/* Blackbug: is using a secure (TLS) connection */
+		if (!serv->skip_next_whois)
+			EMIT_SIGNAL_TIMESTAMP (XP_TE_WHOIS_SECURE, whois_sess, word[4],
 										  word_eol[5][0] == ':' ? word_eol[5] + 1 : word_eol[5], NULL, NULL, 0,
 										  tags_data->timestamp);
 		break;
@@ -765,13 +786,17 @@ process_numeric (session * sess, int n,
 		inbound_topictime (serv, word[4], word[5], atol (STRIP_COLON(word, word_eol, 6)), tags_data);
 		break;
 
-#if 0
-	case 338:  /* Undernet Real user@host, Real IP */
-		EMIT_SIGNAL_TIMESTAMP (XP_TE_WHOIS_REALHOST, sess, word[4], word[5], word[6], 
-									  (word_eol[7][0]==':') ? word_eol[7]+1 : word_eol[7],
-									  0, tags_data->timestamp);
+	case 338:  /* Undernet Real user@host, Real IP: collect it for the profile card */
+		if (blackbug_wc_serv == serv && blackbug_wc.nick[0]
+			&& !g_ascii_strcasecmp (blackbug_wc.nick, word[4]) && word[5][0])
+		{
+			if (word[6][0])
+				g_snprintf (blackbug_wc.actual, sizeof blackbug_wc.actual,
+							"%s (%s)", word[5], word[6]);
+			else
+				g_strlcpy (blackbug_wc.actual, word[5], sizeof blackbug_wc.actual);
+		}
 		break;
-#endif
 
 	case 341:						  /* INVITE ACK */
 		EMIT_SIGNAL_TIMESTAMP (XP_TE_UINVITE, sess, word[4], STRIP_COLON(word, word_eol, 5),
@@ -918,7 +943,11 @@ process_numeric (session * sess, int n,
 	case 432:	/* erroneous nickname */
 		if (serv->end_of_motd)
 		{
-			goto def;
+			/* CloudIRC: show the reason in the active window */
+			PrintTextf (serv->front_session ? serv->front_session : serv->server_session,
+						"\0034*\017 Nick \002%s\002 rejected: %s", word[4],
+						word_eol[5][0] == ':' ? word_eol[5] + 1 : word_eol[5]);
+			break;
 		}
 		inbound_next_nick (sess,  word[4], 1, tags_data);
 		break;
@@ -926,14 +955,23 @@ process_numeric (session * sess, int n,
 	case 433:	/* nickname in use */
 		if (serv->end_of_motd)
 		{
-			goto def;
+			PrintTextf (serv->front_session ? serv->front_session : serv->server_session,
+						"\0034*\017 Nick \002%s\002 is already in use.", word[4]);
+			break;
 		}
 		inbound_next_nick (sess,  word[4], 0, tags_data);
 		break;
 
 	case 437:
 		if (serv->end_of_motd || is_channel (serv, word[4]))
-			goto def;
+		{
+			if (!is_channel (serv, word[4]))
+				PrintTextf (serv->front_session ? serv->front_session : serv->server_session,
+							"\0034*\017 Nick \002%s\002 is temporarily unavailable.", word[4]);
+			else
+				goto def;
+			break;
+		}
 		inbound_next_nick (sess, word[4], 0, tags_data);
 		break;
 
@@ -1044,13 +1082,16 @@ process_numeric (session * sess, int n,
 			{
 				sess = find_channel (serv, word[4]);
 				if (!sess)
-					sess = serv->server_session;
+					sess = serv->front_session;	/* CloudIRC: active window */
 			}
 			else if ((sess=find_dialog (serv,word[4]))) /* user with an open dialog */
 				;
 			else
-				sess=serv->server_session;
-			
+				/* CloudIRC: show stray server events in the ACTIVE window on this
+				 * server (e.g. "nick in use") instead of hiding them in the
+				 * server tab. */
+				sess = serv->front_session ? serv->front_session : serv->server_session;
+
 			EMIT_SIGNAL_TIMESTAMP (XP_TE_SERVTEXT, sess, text, word[1], word[2],
 										  NULL, 0, tags_data->timestamp);
 		}
@@ -1392,6 +1433,20 @@ process_named_msg (session *sess, char *type, char *word[], char *word_eol[],
 			EMIT_SIGNAL_TIMESTAMP (XP_TE_WALLOPS, sess, nick, text, NULL, NULL, 0,
 										  tags_data->timestamp);
 			return;
+
+		case WORDL('T','A','G','M'):	/* Blackbug: IRCv3 TAGMSG — typing indicator */
+			if (tags_data->typing)
+			{
+				char *to = word[3];
+				session *ts;
+				if (*to == ':')
+					to++;
+				ts = is_channel (serv, to) ? find_channel (serv, to)
+										   : find_dialog (serv, nick);
+				if (ts)
+					fe_typing_set (ts, nick, tags_data->typing);
+			}
+			return;
 		}
 	}
 
@@ -1608,6 +1663,17 @@ handle_message_tags (server *serv, const char *tags_str,
 
 		if (serv->have_server_time && !strcmp (key, "time"))
 			handle_message_tag_time (value, tags_data);
+
+		/* Blackbug: IRCv3 typing client tag (+typing=active|paused|done) */
+		if (!strcmp (key, "+typing"))
+		{
+			if (!strcmp (value, "active"))
+				tags_data->typing = 1;
+			else if (!strcmp (value, "paused"))
+				tags_data->typing = 2;
+			else
+				tags_data->typing = 3;	/* done */
+		}
 	}
 	
 	g_strfreev (tags);

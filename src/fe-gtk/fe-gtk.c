@@ -35,6 +35,7 @@
 #include "../common/text.h"
 #include "../common/cfgfiles.h"
 #include "../common/hexchatc.h"
+#include "../common/outbound.h"	/* bb_run_confirmed_command */
 #include "../common/plugin.h"
 #include "../common/server.h"
 #include "../common/url.h"
@@ -43,6 +44,8 @@
 #include "pixmaps.h"
 #include "blackbug-splash.h"
 #include "blackbug-themes.h"
+#include "blackbug-emoji.h"
+#include "blackbug-linkpreview.h"
 #include "chanlist.h"
 #include "joind.h"
 #include "xtext.h"
@@ -88,7 +91,7 @@ static const GOptionEntry gopt_entries[] =
  {"url",	 0,  G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, &arg_url, N_("Open an irc://server:port/channel?key URL"), "URL"},
  {"command",	'c', 0, G_OPTION_ARG_STRING,	&arg_command, N_("Execute command:"), "COMMAND"},
 #ifdef USE_DBUS
- {"existing",	'e', 0, G_OPTION_ARG_NONE,	&arg_existing, N_("Open URL or execute command in an existing HexChat"), NULL},
+ {"existing",	'e', 0, G_OPTION_ARG_NONE,	&arg_existing, N_("Open URL or execute command in an existing Blackbug.IRC"), NULL},
 #endif
  {"minimize",	 0,  0, G_OPTION_ARG_INT,	&arg_minimize, N_("Begin minimized. Level 0=Normal 1=Iconified 2=Tray"), N_("level")},
  {"version",	'v', 0, G_OPTION_ARG_NONE,	&arg_show_version, N_("Show version information"), NULL},
@@ -358,7 +361,12 @@ fe_init (void)
 		"}\n"
 		"class \"GtkMenuItem\" style \"blackbug-menu\"\n"
 		"class \"GtkImageMenuItem\" style \"blackbug-menu\"\n"
-		"class \"GtkCheckMenuItem\" style \"blackbug-menu\"\n");
+		"class \"GtkCheckMenuItem\" style \"blackbug-menu\"\n"
+		/* thin, seamless pane dividers between tree / chat / nicklist */
+		"style \"blackbug-pane\" {\n"
+		"  GtkPaned::handle-size = 2\n"
+		"}\n"
+		"class \"GtkPaned\" style \"blackbug-pane\"\n");
 
 	palette_load ();
 	blackbug_theme_load_saved ();	/* CloudIRC: override colors[] with the saved theme */
@@ -714,7 +722,42 @@ void
 fe_print_text (struct session *sess, char *text, time_t stamp,
 			   gboolean no_activity)
 {
-	PrintTextRaw (sess->res->buffer, (unsigned char *)text, prefs.hex_text_indent, stamp);
+	/* Blackbug: swap emoticons for emoji on the way to the screen only.
+	 * Logging already happened upstream (log_write), so logs stay ASCII. */
+	char *emo = prefs.hex_text_emoji ? blackbug_emojify (text) : NULL;
+
+	PrintTextRaw (sess->res->buffer, (unsigned char *)(emo ? emo : text),
+				  prefs.hex_text_indent, stamp);
+	g_free (emo);
+
+	/* Blackbug: auto-preview a link from the channel you're looking at. Live
+	 * lines only (no_activity is set during scrollback replay), only the tab
+	 * you're viewing, and only while blackbug.irc is the ACTIVE window — so a
+	 * preview never pops up while you're working in another app. The card
+	 * itself never takes focus (see blackbug-linkpreview.c). */
+	if (!no_activity && prefs.hex_blackbug_linkpreview_auto
+		 && sess == current_tab && parent_window
+		 && gtk_window_is_active (GTK_WINDOW (parent_window)))
+	{
+		const char *s = text;
+		while ((s = strstr (s, "http")) != NULL)
+		{
+			if (!strncmp (s, "http://", 7) || !strncmp (s, "https://", 8))
+				break;
+			s += 4;
+		}
+		if (s)
+		{
+			const char *e = s;
+			char *url;
+			while (*e && (unsigned char) *e > 0x20
+				   && *e != '"' && *e != '<' && *e != '>')
+				e++;
+			url = g_strndup (s, (gsize) (e - s));
+			blackbug_linkpreview_auto (url);
+			g_free (url);
+		}
+	}
 
 	if (no_activity || !sess->gui->is_tab)
 		return;
@@ -732,6 +775,10 @@ fe_print_text (struct session *sess, char *text, time_t stamp,
 void
 fe_beep (session *sess)
 {
+	/* Blackbug: respect do-not-disturb, /mute and quiet hours */
+	if (blackbug_alert_quiet (sess))
+		return;
+	bb_raise_log ("fe_beep called");
 #ifdef WIN32
 	/* Play the "Instant Message Notification" system sound
 	 */
@@ -913,10 +960,12 @@ fe_ctrl_gui (session *sess, fe_gui_action action, int arg)
 	case FE_GUI_HIDE:
 		gtk_widget_hide (sess->gui->window); break;
 	case FE_GUI_SHOW:
+		bb_raise_log ("fe_ctrl_gui FE_GUI_SHOW");
 		gtk_widget_show (sess->gui->window);
 		gtk_window_present (GTK_WINDOW (sess->gui->window));
 		break;
 	case FE_GUI_FOCUS:
+		bb_raise_log ("fe_ctrl_gui FE_GUI_FOCUS");
 		mg_bring_tofront_sess (sess); break;
 	case FE_GUI_FLASH:
 		fe_flash_window (sess); break;
@@ -963,6 +1012,47 @@ fe_confirm (const char *message, void (*yesproc)(void *), void (*noproc)(void *)
 								FRF_WRITE|FRF_NOASKOVERWRITE|FRF_FILTERISINITIAL);
 		g_free (filepath);
 	}
+}
+
+/* Blackbug: confirm a dangerous command before it runs. */
+typedef struct
+{
+	session *sess;
+	char *cmd;
+	int check_spch;
+} bb_confirm_t;
+
+static void
+bb_confirm_response (GtkWidget *dialog, gint response, gpointer data)
+{
+	bb_confirm_t *c = data;
+
+	gtk_widget_destroy (dialog);
+	if (response == GTK_RESPONSE_YES && is_session (c->sess))
+		bb_run_confirmed_command (c->sess, c->cmd, c->check_spch);
+	g_free (c->cmd);
+	g_free (c);
+}
+
+void
+fe_confirm_command (session *sess, const char *cmd, int check_spch,
+					const char *descr)
+{
+	GtkWidget *dialog;
+	bb_confirm_t *c = g_new0 (bb_confirm_t, 1);
+
+	c->sess = sess;
+	c->cmd = g_strdup (cmd);
+	c->check_spch = check_spch;
+
+	dialog = gtk_message_dialog_new (
+		parent_window ? GTK_WINDOW (parent_window) : NULL,
+		GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_WARNING, GTK_BUTTONS_YES_NO,
+		"\360\237\220\236  This will %s.\n\n/%s\n\nAre you sure?", descr, cmd);
+	gtk_window_set_title (GTK_WINDOW (dialog), "Blackbug.IRC \342\200\224 confirm");
+	gtk_dialog_set_default_response (GTK_DIALOG (dialog), GTK_RESPONSE_NO);
+	g_signal_connect (dialog, "response", G_CALLBACK (bb_confirm_response), c);
+	gtk_widget_show_all (dialog);
 }
 
 int

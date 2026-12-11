@@ -13,4 +13,8 @@
  * already on screen. Safe to call repeatedly. */
 void blackbug_linkpreview_show (const char *url);
 
+/* Automatic preview: same as _show but dedups repeats. Called from the live
+ * message path (see fe_print_text) when auto-preview is on. */
+void blackbug_linkpreview_auto (const char *url);
+
 #endif

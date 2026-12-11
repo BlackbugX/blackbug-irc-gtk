@@ -25,6 +25,7 @@
 #endif
 
 #include "hexchat.h"
+#include "blackbug-version.h"
 #include "cfgfiles.h"
 #include "util.h"
 #include "modes.h"
@@ -136,10 +137,14 @@ ctcp_handle (session *sess, char *to, char *nick, char *ip,
 	if (!g_ascii_strcasecmp (msg, "VERSION") && !prefs.hex_irc_hide_version)
 	{
 #ifdef WIN32
-		g_snprintf (outbuf, sizeof (outbuf), "VERSION HexChat "PACKAGE_VERSION" [x%d] / %s",
+		g_snprintf (outbuf, sizeof (outbuf),
+					 "VERSION Blackbug.IRC "BLACKBUG_VERSION" \360\237\220\236 "
+					 "\320\262\342\204\223\316\261\302\242\320\272\320\262\317\205g.org [x%d] / %s",
 					 get_cpu_arch (), get_sys_str (1));
 #else
-		g_snprintf (outbuf, sizeof (outbuf), "VERSION HexChat "PACKAGE_VERSION" / %s",
+		g_snprintf (outbuf, sizeof (outbuf),
+					 "VERSION Blackbug.IRC "BLACKBUG_VERSION" \360\237\220\236 "
+					 "\320\262\342\204\223\316\261\302\242\320\272\320\262\317\205g.org / %s",
 					 get_sys_str (1));
 #endif
 		serv->p_nctcp (serv, nick, outbuf);

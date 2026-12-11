@@ -1,6 +1,8 @@
 common_sources = [
   'cfgfiles.c',
   'chanopt.c',
+  'blackbug-autoaway.c',
+  'blackbug-fancy.c',
   'blackbug-crypt.c',
   'ctcp.c',
   'dcc.c',

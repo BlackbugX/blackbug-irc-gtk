@@ -1,6 +1,7 @@
 /* CloudIRC / Blackbug.IRC — minimalist line icons (fork of HexChat). */
 
 #include <stdint.h>
+#include <string.h>
 
 #include <cairo.h>
 #include <gtk/gtk.h>
@@ -102,16 +103,6 @@ dot_icon (double r, double g, double b)
 /* ---- draw callbacks (coords normalised by s = icon size) ---- */
 
 static void
-draw_hash (cairo_t *cr, double s)	/* channel: # */
-{
-	cairo_move_to (cr, 0.40 * s, 0.18 * s); cairo_line_to (cr, 0.32 * s, 0.82 * s);
-	cairo_move_to (cr, 0.66 * s, 0.18 * s); cairo_line_to (cr, 0.58 * s, 0.82 * s);
-	cairo_move_to (cr, 0.20 * s, 0.38 * s); cairo_line_to (cr, 0.80 * s, 0.38 * s);
-	cairo_move_to (cr, 0.18 * s, 0.62 * s); cairo_line_to (cr, 0.78 * s, 0.62 * s);
-	cairo_stroke (cr);
-}
-
-static void
 draw_globe (cairo_t *cr, double s)	/* server: globe */
 {
 	double c = s / 2.0, r = s * 0.33;
@@ -146,20 +137,33 @@ draw_bubble (cairo_t *cr, double s)	/* dialog: speech bubble */
 	cairo_stroke (cr);
 }
 
+/* a rounded rectangle outline (helper) */
 static void
-draw_list (cairo_t *cr, double s)	/* util/notices: bullet list */
+rrect (cairo_t *cr, double x, double y, double w, double h, double r)
 {
-	int i;
-	for (i = 0; i < 3; i++)
-	{
-		double y = (0.28 + i * 0.22) * s;
-		cairo_arc (cr, 0.26 * s, y, 0.045 * s, 0, 2 * G_PI);
-		cairo_fill (cr);
-		cairo_move_to (cr, 0.40 * s, y);
-		cairo_line_to (cr, 0.80 * s, y);
-		cairo_stroke (cr);
-	}
+	cairo_new_sub_path (cr);
+	cairo_arc (cr, x + w - r, y + r,     r, -G_PI / 2, 0);
+	cairo_arc (cr, x + w - r, y + h - r, r, 0, G_PI / 2);
+	cairo_arc (cr, x + r,     y + h - r, r, G_PI / 2, G_PI);
+	cairo_arc (cr, x + r,     y + r,     r, G_PI, 3 * G_PI / 2);
+	cairo_close_path (cr);
 }
+
+static void
+draw_chats (cairo_t *cr, double s)	/* channel: two overlapping message bubbles */
+{
+	/* back bubble (upper-right) */
+	rrect (cr, 0.40 * s, 0.13 * s, 0.46 * s, 0.34 * s, 0.10 * s);
+	cairo_stroke (cr);
+	/* front bubble (lower-left) with a little tail */
+	rrect (cr, 0.12 * s, 0.40 * s, 0.48 * s, 0.34 * s, 0.10 * s);
+	cairo_stroke (cr);
+	cairo_move_to (cr, 0.26 * s, 0.74 * s);
+	cairo_line_to (cr, 0.22 * s, 0.88 * s);
+	cairo_line_to (cr, 0.40 * s, 0.74 * s);
+	cairo_stroke (cr);
+}
+
 
 /* The 🐞 brand mark at `px` — used for every app logo (splash, About, tray,
  * window icon). We render the ACTUAL 🐞 emoji glyph (Noto Color Emoji) rather
@@ -263,6 +267,65 @@ blackbug_pulse_icon (int px, int level)
 	return pb;
 }
 
+/* A small count badge (1..99+). mention=TRUE → red pill with white number;
+ * mention=FALSE → plain white number (unread messages). */
+GdkPixbuf *
+blackbug_count_icon (int n, int px, int mention)
+{
+	char buf[8];
+	int w, tw = 0, th = 0;
+	cairo_surface_t *s;
+	cairo_t *cr;
+	GdkPixbuf *pb;
+	PangoLayout *pl;
+	PangoFontDescription *fd;
+	double r;
+
+	if (n < 1)
+		n = 1;
+	if (n > 99)
+		g_strlcpy (buf, "99+", sizeof buf);
+	else
+		g_snprintf (buf, sizeof buf, "%d", n);
+
+	w = (strlen (buf) >= 3) ? (int) (px * 1.9)
+	  : (strlen (buf) == 2) ? (int) (px * 1.5)
+	  : (int) (px * 1.1);
+
+	s = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, w, px);
+	cr = cairo_create (s);
+
+	/* mention: a red pill behind the number */
+	if (mention)
+	{
+		r = px * 0.45;
+		cairo_new_sub_path (cr);
+		cairo_arc (cr, w - r - 1, r + 1, r, -G_PI / 2, G_PI / 2);
+		cairo_arc (cr, r + 1,     px - r - 1, r, G_PI / 2, 1.5 * G_PI);
+		cairo_close_path (cr);
+		cairo_set_source_rgb (cr, 0.90, 0.22, 0.28);
+		cairo_fill (cr);
+	}
+
+	/* the number — white (red pill = white, unread = plain white) */
+	pl = pango_cairo_create_layout (cr);
+	fd = pango_font_description_from_string ("Sans Bold 7");
+	pango_layout_set_font_description (pl, fd);
+	pango_layout_set_text (pl, buf, -1);
+	pango_layout_get_pixel_size (pl, &tw, &th);
+	cairo_set_source_rgb (cr, 0.95, 0.95, 0.97);
+	cairo_move_to (cr, (w - tw) / 2.0, (px - th) / 2.0);
+	pango_cairo_show_layout (cr, pl);
+
+	pango_font_description_free (fd);
+	g_object_unref (pl);
+	cairo_destroy (cr);
+
+	pb = surface_to_pixbuf (s);
+	cairo_surface_destroy (s);
+	return pb;
+}
+
 /* ---- menubar line icons ---- */
 
 GdkPixbuf *
@@ -356,6 +419,22 @@ blackbug_ui_icon (const char *key, int px)
 	{
 		cairo_move_to (cr, 0.32 * S, 0.32 * S); cairo_line_to (cr, 0.68 * S, 0.68 * S);
 		cairo_move_to (cr, 0.68 * S, 0.32 * S); cairo_line_to (cr, 0.32 * S, 0.68 * S);
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "minimize"))	/* a single bottom rule */
+	{
+		cairo_move_to (cr, 0.30 * S, 0.66 * S); cairo_line_to (cr, 0.70 * S, 0.66 * S);
+		cairo_stroke (cr);
+	}
+	else if (!strcmp (key, "maximize"))	/* rounded square outline */
+	{
+		double r = 0.10 * S, x0 = 0.30 * S, y0 = 0.30 * S, ww = 0.40 * S;
+		cairo_new_sub_path (cr);
+		cairo_arc (cr, x0 + ww - r, y0 + r,      r, -G_PI / 2, 0);
+		cairo_arc (cr, x0 + ww - r, y0 + ww - r, r, 0,          G_PI / 2);
+		cairo_arc (cr, x0 + r,      y0 + ww - r, r, G_PI / 2,    G_PI);
+		cairo_arc (cr, x0 + r,      y0 + r,      r, G_PI,        1.5 * G_PI);
+		cairo_close_path (cr);
 		cairo_stroke (cr);
 	}
 	else if (!strcmp (key, "quit"))		/* power symbol */
@@ -534,13 +613,14 @@ replace (GdkPixbuf **slot, GdkPixbuf *new_pix)
 void
 blackbug_icons_apply (void)
 {
-	/* Neo's line-icon accent (soft blue) for structural icons */
-	const double a_r = 0.49, a_g = 0.83, a_b = 0.99;	/* #7dd3fc */
-
-	replace (&pix_tree_channel, line_icon (a_r, a_g, a_b, draw_hash));
+	/* Our own minimalist line icons (NOT the old HexChat glyphs):
+	 *   network → globe, channel → two message bubbles, query → single bubble
+	 *   (queries get the peer's AVATAR instead, set per-tab in mg_add_chan). */
+	const double a_r = 0.49, a_g = 0.83, a_b = 0.99;	/* #7dd3fc line accent */
+	replace (&pix_tree_channel, line_icon (a_r, a_g, a_b, draw_chats));
 	replace (&pix_tree_server,  line_icon (a_r, a_g, a_b, draw_globe));
 	replace (&pix_tree_dialog,  line_icon (a_r, a_g, a_b, draw_bubble));
-	replace (&pix_tree_util,    line_icon (a_r, a_g, a_b, draw_list));
+	replace (&pix_tree_util,    NULL);
 
 	/* userlist status — conventional IRC mode colours, soft + modern */
 	replace (&pix_ulist_voice,   dot_icon (0.13, 0.77, 0.37));	/* green  */

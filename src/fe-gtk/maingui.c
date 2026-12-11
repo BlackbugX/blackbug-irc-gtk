@@ -38,6 +38,11 @@
 #include "../common/cfgfiles.h"
 
 #include "fe-gtk.h"
+#include "../common/blackbug-version.h"
+#include "blackbug-avatar.h"
+#include "blackbug-switcher.h"
+#include "blackbug-frame.h"
+#include "blackbug-typing.h"
 #include "banlist.h"
 #include "gtkutil.h"
 #include "joind.h"
@@ -127,6 +132,9 @@ mg_attr_list_create (GdkColor *col, int size)
  * One cached attr-list per palette colour; the row's "resting" colour is its
  * name hash, while activity colours (new data / msg / highlight) still override. */
 static PangoAttrList *chan_color_list[32];
+static PangoAttrList *chan_color_list_sm[32];	/* smaller-font variant for long names */
+
+#define CHAN_LONG_NAME 16	/* names longer than this use a smaller font */
 
 static PangoAttrList *
 mg_chan_color (const char *name)
@@ -138,6 +146,20 @@ mg_chan_color (const char *name)
 	ci = text_color_of ((char *) name);
 	if (ci < 0 || ci >= 32)
 		return plain_list;
+
+	/* CloudIRC: a long channel/nick name uses a slightly smaller font so more
+	 * of it fits in the slim tree before the ellipsis kicks in. */
+	if (g_utf8_strlen (name, -1) > CHAN_LONG_NAME)
+	{
+		if (!chan_color_list_sm[ci])
+		{
+			PangoAttrList *al = mg_attr_list_create (&colors[ci], prefs.hex_gui_tab_small);
+			pango_attr_list_insert (al, pango_attr_scale_new (0.82));
+			chan_color_list_sm[ci] = al;
+		}
+		return chan_color_list_sm[ci];
+	}
+
 	if (!chan_color_list[ci])
 		chan_color_list[ci] = mg_attr_list_create (&colors[ci], prefs.hex_gui_tab_small);
 	return chan_color_list[ci];
@@ -186,6 +208,11 @@ mg_create_tab_colors (void)
 			pango_attr_list_unref (chan_color_list[i]);
 			chan_color_list[i] = NULL;
 		}
+		if (chan_color_list_sm[i])
+		{
+			pango_attr_list_unref (chan_color_list_sm[i]);
+			chan_color_list_sm[i] = NULL;
+		}
 	}
 
 	plain_list = mg_attr_list_create (NULL, prefs.hex_gui_tab_small);
@@ -204,10 +231,9 @@ set_window_urgency (GtkWidget *win, gboolean set)
 static void
 flash_window (GtkWidget *win)
 {
-#ifdef HAVE_GTK_MAC
-	gtkosx_application_attention_request (osx_app, INFO_REQUEST);
-#endif
-	set_window_urgency (win, TRUE);
+	/* Blackbug: do NOT demand attention / pull the window to the front on
+	 * activity — the in-app count badges show unread/mentions instead, so the
+	 * app never yanks you out of a browser or terminal. */
 }
 
 static void
@@ -230,68 +256,46 @@ fe_flash_window (session *sess)
 void
 fe_set_tab_color (struct session *sess, tabcolor col)
 {
-	struct session *server_sess = sess->server->server_session;
 	int col_noflags = (col & ~FE_COLOR_ALLFLAGS);
 	int col_shouldoverride = !(col & FE_COLOR_FLAG_NOOVERRIDE);
 
 	if (sess->res->tab && sess->gui->is_tab && (col == 0 || sess != current_tab))
 	{
+		/* CloudIRC: the channel/query NAME keeps its hash colour at all times
+		 * (persistent) — activity is shown only by the count badge, not by
+		 * recolouring the name. We just track the tab_state here. */
 		switch (col_noflags)
 		{
-		case 0:	/* no particular color (theme default) */
+		case 0:	/* read — clear */
 			sess->tab_state = TAB_STATE_NONE;
-			chan_set_color (sess->res->tab,
-				mg_chan_color (sess->channel[0] ? sess->channel : sess->server->servername));
+			sess->bb_mentions = 0;
+			sess->bb_unread = 0;
 			break;
-		case 1:	/* new data has been displayed (dark red) */
+		case 1:	/* new data */
 			if (col_shouldoverride || !((sess->tab_state & TAB_STATE_NEW_MSG)
-										|| (sess->tab_state & TAB_STATE_NEW_HILIGHT))) {
+										|| (sess->tab_state & TAB_STATE_NEW_HILIGHT)))
 				sess->tab_state = TAB_STATE_NEW_DATA;
-				chan_set_color (sess->res->tab, newdata_list);
-			}
-
-			if (chan_is_collapsed (sess->res->tab)
-				&& !((server_sess->tab_state & TAB_STATE_NEW_MSG)
-					 || (server_sess->tab_state & TAB_STATE_NEW_HILIGHT))
-				&& !(server_sess == current_tab))
-			{
-				server_sess->tab_state = TAB_STATE_NEW_DATA;
-				chan_set_color (chan_get_parent (sess->res->tab), newdata_list);
-			}
-
 			break;
-		case 2:	/* new message arrived in channel (light red) */
-			if (col_shouldoverride || !(sess->tab_state & TAB_STATE_NEW_HILIGHT)) {
+		case 2:	/* new message */
+			if (col_shouldoverride || !(sess->tab_state & TAB_STATE_NEW_HILIGHT))
 				sess->tab_state = TAB_STATE_NEW_MSG;
-				chan_set_color (sess->res->tab, newmsg_list);
-			}
-
-			if (chan_is_collapsed (sess->res->tab)
-				&& !(server_sess->tab_state & TAB_STATE_NEW_HILIGHT)
-				&& !(server_sess == current_tab))
-			{
-				server_sess->tab_state = TAB_STATE_NEW_MSG;
-				chan_set_color (chan_get_parent (sess->res->tab), newmsg_list);
-			}
-
 			break;
-		case 3:	/* your nick has been seen (blue) */
+		case 3:	/* your nick seen */
 			sess->tab_state = TAB_STATE_NEW_HILIGHT;
-			chan_set_color (sess->res->tab, nickseen_list);
-
-			if (chan_is_collapsed (sess->res->tab) && !(server_sess == current_tab))
-			{
-				server_sess->tab_state = TAB_STATE_NEW_MSG;
-				chan_set_color (chan_get_parent (sess->res->tab), nickseen_list);
-			}
-
 			break;
 		}
-		/* CloudIRC: mirror the activity state as a heartbeat glyph on the row.
-		 * mention = red pulse, any new text = blue pulse, otherwise idle. */
-		chan_set_pulse (sess->res->tab,
-			(sess->tab_state & TAB_STATE_NEW_HILIGHT) ? 2 :
-			(sess->tab_state & (TAB_STATE_NEW_MSG | TAB_STATE_NEW_DATA)) ? 1 : 0);
+
+		/* always re-assert the persistent hash colour for the name */
+		chan_set_color (sess->res->tab,
+			mg_chan_color (sess->channel[0] ? sess->channel : sess->server->servername));
+
+		/* RED count = unread mentions, WHITE count = unread messages, else none */
+		if ((sess->tab_state & TAB_STATE_NEW_HILIGHT) && sess->bb_mentions > 0)
+			chan_set_count (sess->res->tab, sess->bb_mentions, TRUE);
+		else if (sess->bb_unread > 0)
+			chan_set_count (sess->res->tab, sess->bb_unread, FALSE);
+		else
+			chan_set_count (sess->res->tab, 0, FALSE);	/* clear glyph */
 		lastact_update (sess);
 		sess->last_tab_state = sess->tab_state; /* For plugins handling future prints */
 	}
@@ -436,6 +440,36 @@ has_key (char *modes)
 }
 #endif
 
+/* Blackbug: refresh the channel-modes badge in the topic bar. Shows the raw
+ * mode string (e.g. +Rcst) with extended modes the flag buttons miss; hidden
+ * for non-channels or when there are no modes. */
+static void
+mg_update_modes_label (session *sess)
+{
+	GtkWidget *lbl = sess->gui->bb_modes_label;
+	char *modes;
+
+	if (!lbl)
+		return;
+
+	modes = sess->current_modes;
+	if (sess->type == SESS_CHANNEL && modes && modes[0])
+	{
+		char *m = g_markup_escape_text (modes, -1);
+		char *mk = g_strdup_printf ("<span font_family='monospace' weight='bold' foreground='#7dd3fc'>%s</span>", m);
+		gtk_label_set_markup (GTK_LABEL (lbl), mk);
+		gtk_widget_set_tooltip_text (lbl, _("Current channel modes"));
+		gtk_widget_show (lbl);
+		g_free (m);
+		g_free (mk);
+	}
+	else
+	{
+		gtk_label_set_text (GTK_LABEL (lbl), "");
+		gtk_widget_hide (lbl);
+	}
+}
+
 void
 fe_set_title (session *sess)
 {
@@ -444,6 +478,9 @@ fe_set_title (session *sess)
 
 	if (sess->gui->is_tab && sess != current_tab)
 		return;
+
+	mg_update_modes_label (sess);
+	blackbug_typing_refresh (sess);
 
 	type = sess->type;
 
@@ -501,6 +538,17 @@ fe_set_title (session *sess)
 static gboolean
 mg_windowstate_cb (GtkWindow *wid, GdkEventWindowState *event, gpointer userdata)
 {
+	/* Blackbug trace: dump raw window-state transitions so we can tell a
+	 * WM-driven raise (un-minimise / withdrawn->normal) from our own code.
+	 * changed=bits that flipped, new=resulting state. ICONIFIED=2, WITHDRAWN=1,
+	 * STICKY=8, MAXIMIZED=4, ABOVE=32, BELOW=64. */
+	{
+		char buf[96];
+		g_snprintf (buf, sizeof buf, "window-state changed=0x%x new=0x%x",
+						(unsigned) event->changed_mask, (unsigned) event->new_window_state);
+		bb_raise_log (buf);
+	}
+
 	if ((event->changed_mask & GDK_WINDOW_STATE_ICONIFIED) &&
 		 (event->new_window_state & GDK_WINDOW_STATE_ICONIFIED) &&
 		 prefs.hex_gui_tray_minimize && prefs.hex_gui_tray &&
@@ -586,10 +634,22 @@ mg_focus (session *sess)
 		current_tab = sess;
 	current_sess = sess;
 
-	/* dirty trick to avoid auto-selection */
-	SPELL_ENTRY_SET_EDITABLE (sess->gui->input_box, FALSE);
-	gtk_widget_grab_focus (sess->gui->input_box);
-	SPELL_ENTRY_SET_EDITABLE (sess->gui->input_box, TRUE);
+	/* Blackbug: only pull input focus when our window is actually the active,
+	 * visible window. Grabbing focus into a backgrounded/hidden window makes
+	 * raise-on-focus window managers yank the whole app to the front on every
+	 * bit of background activity (PMs, bouncer-replayed joins) — exactly the
+	 * "it keeps jumping to the app" behaviour we don't want. */
+	{
+		GtkWidget *top = gtk_widget_get_toplevel (sess->gui->input_box);
+		if (top && gtk_widget_get_visible (top)
+			 && gtk_window_is_active (GTK_WINDOW (top)))
+		{
+			/* dirty trick to avoid auto-selection */
+			SPELL_ENTRY_SET_EDITABLE (sess->gui->input_box, FALSE);
+			gtk_widget_grab_focus (sess->gui->input_box);
+			SPELL_ENTRY_SET_EDITABLE (sess->gui->input_box, TRUE);
+		}
+	}
 
 	sess->server->front_session = sess;
 
@@ -606,6 +666,11 @@ mg_focus (session *sess)
 		sess->res->tab is still NULL. */
 	if (sess->res->tab)
 		fe_set_tab_color (sess, FE_COLOR_NONE);
+
+	/* Blackbug: you just switched to this tab — print the "While you were
+	 * away" recap for anything that piled up while it was in the background
+	 * (a no-op when nothing did). */
+	fe_catchup_flush (sess);
 }
 
 static int
@@ -1026,13 +1091,38 @@ mg_populate (session *sess)
 	plugin_emit_dummy_print (sess, "Focus Tab");
 }
 
+/* Blackbug: temporary trace to catch what pulls the window in front on a
+ * mention. Appends one line to <config>/raise-debug.log. Remove once solved. */
+void
+bb_raise_log (const char *what)
+{
+	char *path;
+	FILE *fp;
+	time_t t = time (NULL);
+	struct tm *lt = localtime (&t);
+
+	path = g_build_filename (get_xdir (), "raise-debug.log", NULL);
+	fp = fopen (path, "a");
+	if (fp)
+	{
+		fprintf (fp, "%02d:%02d:%02d  %s\n",
+					lt ? lt->tm_hour : 0, lt ? lt->tm_min : 0, lt ? lt->tm_sec : 0,
+					what ? what : "?");
+		fclose (fp);
+	}
+	g_free (path);
+}
+
 void
 mg_bring_tofront_sess (session *sess)	/* IRC tab or window */
 {
 	if (sess->gui->is_tab)
 		chan_focus (sess->res->tab);
 	else
+	{
+		bb_raise_log ("mg_bring_tofront_sess -> gtk_window_present");
 		gtk_window_present (GTK_WINDOW (sess->gui->window));
+	}
 }
 
 void
@@ -1044,7 +1134,10 @@ mg_bring_tofront (GtkWidget *vbox)	/* non-IRC tab or window */
 	if (ch)
 		chan_focus (ch);
 	else
+	{
+		bb_raise_log ("mg_bring_tofront -> gtk_window_present");
 		gtk_window_present (GTK_WINDOW (gtk_widget_get_toplevel (vbox)));
+	}
 }
 
 void
@@ -1238,15 +1331,16 @@ mg_open_quit_dialog (gboolean minimize_button)
 
 	dccs = mg_count_dccs ();
 	cons = mg_count_networks ();
-	if (dccs + cons == 0 || !prefs.hex_gui_quit_dialog)
-	{
-		hexchat_exit ();
-		return;
-	}
+	/* Blackbug: always quit in one go — no "Quit?" confirmation, whatever the
+	 * pref or the number of open connections. (User choice; the old branded
+	 * dialog below is kept only as dead code for reference.) */
+	(void) dccs; (void) cons;
+	hexchat_exit ();
+	return;
 
 	dialog = gtk_dialog_new ();
 	gtk_container_set_border_width (GTK_CONTAINER (dialog), 6);
-	gtk_window_set_title (GTK_WINDOW (dialog), _("Quit HexChat?"));
+	gtk_window_set_title (GTK_WINDOW (dialog), _("Quit Blackbug.IRC?"));
 	gtk_window_set_transient_for (GTK_WINDOW (dialog), GTK_WINDOW (parent_window));
 	gtk_window_set_resizable (GTK_WINDOW (dialog), FALSE);
 
@@ -1781,7 +1875,11 @@ mg_add_chan (session *sess)
 		icon = pix_tree_server;
 		break;
 	default:
-		icon = pix_tree_dialog;
+		/* query/dialog: use the peer's avatar (letter avatar, or their
+		 * IRCCloud photo once it's cached) instead of a generic glyph */
+		icon = sess->channel[0]
+			? blackbug_letter_avatar (sess->channel, 16)
+			: pix_tree_dialog;
 	}
 
 	sess->res->tab = chanview_add (sess->gui->chanview, name, sess->server, sess,
@@ -2261,6 +2359,14 @@ mg_create_topicbar (session *sess, GtkWidget *box)
 	if (!gui->is_tab)
 		sess->res->tab = NULL;
 
+	/* Blackbug: a small always-visible channel-modes badge (e.g. +Rcst),
+	 * including extended modes the flag buttons don't cover. Sits at the
+	 * left of the topic bar; filled by fe_set_title / mg_update_modes. */
+	gui->bb_modes_label = gtk_label_new (NULL);
+	gtk_label_set_selectable (GTK_LABEL (gui->bb_modes_label), TRUE);
+	gtk_misc_set_padding (GTK_MISC (gui->bb_modes_label), 4, 0);
+	gtk_box_pack_start (GTK_BOX (hbox), gui->bb_modes_label, FALSE, FALSE, 0);
+
 	gui->topic_entry = topic = sexy_spell_entry_new ();
 	gtk_widget_set_name (topic, "hexchat-inputbox");
 	sexy_spell_entry_set_checked (SEXY_SPELL_ENTRY (topic), FALSE);
@@ -2278,6 +2384,11 @@ mg_create_topicbar (session *sess, GtkWidget *box)
 	gui->dialogbutton_box = bbox = gtk_hbox_new (FALSE, 0);
 	gtk_box_pack_start (GTK_BOX (hbox), bbox, 0, 0, 0);
 	mg_create_dialogbuttons (bbox);
+
+	/* Blackbug: transient "nick is typing…" badge, right-aligned in topic bar */
+	gui->bb_typing_label = gtk_label_new (NULL);
+	gtk_misc_set_padding (GTK_MISC (gui->bb_typing_label), 6, 0);
+	gtk_box_pack_end (GTK_BOX (hbox), gui->bb_typing_label, FALSE, FALSE, 0);
 }
 
 /* check if a word is clickable */
@@ -2397,7 +2508,147 @@ mg_update_xtext (GtkWidget *wid)
 		exit (1);
 	}
 
+	/* Blackbug: bake the brand watermark into the (fixed) background pixmap,
+	 * unless the user set their own wallpaper. */
+	if (!channelwin_pix)
+		gtk_xtext_set_watermark (xtext);
+
 	gtk_xtext_refresh (xtext);
+}
+
+/* Blackbug: paint the chat-area chrome (frame, the box the scrollbar sits in,
+ * and the scrollbar trough) in the SAME colour as the chat background, so there
+ * are no darker frames — a seamless, frameless flat look. The slider is a hair
+ * lighter so it's still grabbable. Re-applied on theme change. */
+/* Truly hide/show the overlay scrollbar (no trough drawn when idle; it floats
+ * over the chat, so showing it causes no reflow). */
+static void
+mg_sb_show (GtkWidget *sb, gboolean active)
+{
+	if (!sb)
+		return;
+	if (active)
+	{
+		gtk_widget_show (sb);
+		if (sb->window)
+			gdk_window_raise (sb->window);
+	}
+	else
+		gtk_widget_hide (sb);
+}
+
+/* Blackbug: GTK2 theme engines draw the GtkPaned handle and GtkScrollbar
+ * trough with their own shading (a darker line), which modify_bg can't beat.
+ * Force those widgets to the flat chat bg with the theme engine disabled, so
+ * the pane separators and the scrollbar strip vanish into one flat colour.
+ * Re-applied on every theme change (uses the current COL_BG). */
+static void
+bb_apply_flat_rc (void)
+{
+	char rc[700];
+	GdkColor c = colors[COL_BG];
+	int r = c.red >> 8, g = c.green >> 8, b = c.blue >> 8;
+
+	g_snprintf (rc, sizeof rc,
+		"style \"bb_flat\" {\n"
+		"  bg[NORMAL]      = \"#%02x%02x%02x\"\n"
+		"  bg[PRELIGHT]    = \"#%02x%02x%02x\"\n"
+		"  bg[ACTIVE]      = \"#%02x%02x%02x\"\n"
+		"  bg[INSENSITIVE] = \"#%02x%02x%02x\"\n"
+		"  GtkPaned::handle-size   = 0\n"
+		"  GtkRange::trough-border = 0\n"
+		"  GtkRange::slider-width  = 6\n"	/* thin, touchpad-friendly */
+		"  GtkRange::stepper-size  = 0\n"	/* no arrow buttons */
+		"  GtkScrollbar::min-slider-length    = 32\n"
+		"  GtkScrollbar::has-backward-stepper = 0\n"
+		"  GtkScrollbar::has-forward-stepper  = 0\n"
+		"  engine \"\" { }\n"
+		"}\n"
+		"class \"GtkPaned\"     style \"bb_flat\"\n"
+		"class \"GtkScrollbar\" style \"bb_flat\"\n"
+		"class \"GtkRange\"     style \"bb_flat\"\n",
+		r, g, b, r, g, b, r, g, b, r, g, b);
+	gtk_rc_parse_string (rc);
+	gtk_rc_reset_styles (gtk_settings_get_default ());
+}
+
+void
+mg_flatten_chrome (session_gui *gui)
+{
+	GdkColor bg = colors[XTEXT_BG];
+	GdkColor on;
+	GtkWidget *frame, *inbox;
+
+	if (!gui || !gui->xtext)
+		return;
+
+	bb_apply_flat_rc ();	/* kill the themed pane/scrollbar shading */
+
+	frame = gtk_widget_get_parent (gui->xtext);
+	inbox = frame ? gtk_widget_get_parent (frame) : NULL;
+	if (frame)
+		gtk_widget_modify_bg (frame, GTK_STATE_NORMAL, &bg);
+	if (inbox)
+		gtk_widget_modify_bg (inbox, GTK_STATE_NORMAL, &bg);
+
+	/* paint the pane dividers between tree / chat / nicklist in the chat bg so
+	 * they disappear (no solid separator frames) */
+	if (gui->hpane_left)
+		gtk_widget_modify_bg (gui->hpane_left, GTK_STATE_NORMAL, &bg);
+	if (gui->hpane_right)
+		gtk_widget_modify_bg (gui->hpane_right, GTK_STATE_NORMAL, &bg);
+	if (gui->vpane_left)
+		gtk_widget_modify_bg (gui->vpane_left, GTK_STATE_NORMAL, &bg);
+	if (gui->vpane_right)
+		gtk_widget_modify_bg (gui->vpane_right, GTK_STATE_NORMAL, &bg);
+
+	/* white slider (shown only when active); trough stays bg if ever drawn */
+	if (gui->vscrollbar)
+	{
+		gdk_color_parse ("#e8e8e8", &on);
+		gtk_widget_modify_bg (gui->vscrollbar, GTK_STATE_NORMAL, &on);
+		gtk_widget_modify_bg (gui->vscrollbar, GTK_STATE_PRELIGHT, &on);
+		gtk_widget_modify_bg (gui->vscrollbar, GTK_STATE_ACTIVE, &bg);
+		gtk_widget_modify_bg (gui->vscrollbar, GTK_STATE_INSENSITIVE, &bg);
+	}
+}
+
+static gboolean
+mg_sb_hide_timeout (gpointer sb)
+{
+	if (GTK_IS_WIDGET (sb))
+		mg_sb_show (GTK_WIDGET (sb), FALSE);
+	g_object_set_data (G_OBJECT (sb), "bb_sbtimer", GUINT_TO_POINTER (0));
+	return G_SOURCE_REMOVE;
+}
+
+/* while scrolling: flash the scrollbar white, then fade out ~1.2s after it stops */
+static void
+mg_sb_scrolled (GtkAdjustment *adj, GtkWidget *sb)
+{
+	guint t = GPOINTER_TO_UINT (g_object_get_data (G_OBJECT (sb), "bb_sbtimer"));
+	mg_sb_show (sb, TRUE);
+	if (t)
+		g_source_remove (t);
+	t = g_timeout_add (1200, mg_sb_hide_timeout, sb);
+	g_object_set_data (G_OBJECT (sb), "bb_sbtimer", GUINT_TO_POINTER (t));
+}
+
+/* rebuild the watermark background when the chat area is resized */
+static void
+mg_xtext_size_alloc (GtkWidget *wid, GtkAllocation *alloc, gpointer unused)
+{
+	GtkXText *xtext = GTK_XTEXT (wid);
+	int lw = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (wid), "bb_wm_w"));
+	int lh = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (wid), "bb_wm_h"));
+
+	if (channelwin_pix)		/* respect a user wallpaper */
+		return;
+	if (alloc->width == lw && alloc->height == lh)
+		return;				/* size unchanged — skip the rebuild */
+	g_object_set_data (G_OBJECT (wid), "bb_wm_w", GINT_TO_POINTER (alloc->width));
+	g_object_set_data (G_OBJECT (wid), "bb_wm_h", GINT_TO_POINTER (alloc->height));
+	gtk_xtext_set_watermark (xtext);
 }
 
 static void
@@ -2418,7 +2669,7 @@ mg_create_textarea (session *sess, GtkWidget *box)
 
 	vbox = gtk_vbox_new (FALSE, 0);
 	gtk_container_add (GTK_CONTAINER (box), vbox);
-	inbox = gtk_hbox_new (FALSE, 2);
+	inbox = gtk_hbox_new (FALSE, 0);	/* CloudIRC: no gap (seamless/flat) */
 	gtk_container_add (GTK_CONTAINER (vbox), inbox);
 
 	frame = gtk_frame_new (NULL);
@@ -2435,11 +2686,16 @@ mg_create_textarea (session *sess, GtkWidget *box)
 
 	mg_update_xtext (GTK_WIDGET (xtext));
 
+	/* Blackbug: keep the fixed-background watermark sized to the chat area */
+	g_signal_connect (G_OBJECT (xtext), "size-allocate",
+							G_CALLBACK (mg_xtext_size_alloc), NULL);
+
 	g_signal_connect (G_OBJECT (xtext), "word_click",
 							G_CALLBACK (mg_word_clicked), NULL);
 
 	gui->vscrollbar = gtk_vscrollbar_new (GTK_XTEXT (xtext)->adj);
 	gtk_box_pack_start (GTK_BOX (inbox), gui->vscrollbar, FALSE, TRUE, 0);
+	gtk_widget_set_no_show_all (gui->vscrollbar, TRUE);	/* stays hidden until used */
 
 	gtk_drag_dest_set (gui->vscrollbar, 5, dnd_dest_targets, 2,
 							 GDK_ACTION_MOVE | GDK_ACTION_COPY | GDK_ACTION_LINK);
@@ -2456,6 +2712,13 @@ mg_create_textarea (session *sess, GtkWidget *box)
 							 GDK_ACTION_MOVE | GDK_ACTION_COPY | GDK_ACTION_LINK);
 	g_signal_connect (G_OBJECT (gui->xtext), "drag_data_received",
 							G_CALLBACK (mg_dialog_dnd_drop), NULL);
+
+	mg_flatten_chrome (gui);	/* seamless flat chrome around the chat */
+
+	/* autohide scrollbar: hidden by default, appears while scrolling, fades out
+	 * ~1.2s after the last scroll. */
+	g_signal_connect (G_OBJECT (GTK_XTEXT (xtext)->adj), "value-changed",
+							G_CALLBACK (mg_sb_scrolled), gui->vscrollbar);
 }
 
 static GtkWidget *
@@ -2464,7 +2727,7 @@ mg_create_infoframe (GtkWidget *box)
 	GtkWidget *frame, *label, *hbox;
 
 	frame = gtk_frame_new (0);
-	gtk_frame_set_shadow_type ((GtkFrame*)frame, GTK_SHADOW_OUT);
+	gtk_frame_set_shadow_type ((GtkFrame*)frame, GTK_SHADOW_NONE);	/* CloudIRC: flat */
 	gtk_container_add (GTK_CONTAINER (box), frame);
 
 	hbox = gtk_hbox_new (0, 0);
@@ -3045,6 +3308,56 @@ mg_create_search(session *sess, GtkWidget *box)
 	gtk_widget_set_tooltip_text (regex, _("Regard search string as a regular expression."));
 }
 
+/* Blackbug: Convos-style paste-to-bin. When you paste an IMAGE, or a LONG block
+ * of text (>400 chars or >=4 lines), upload it to the paste bin and drop the
+ * link in the input box instead of dumping it inline. Short text pastes as
+ * normal. If paste isn't configured the upload no-ops and the normal paste
+ * proceeds. */
+static void
+mg_inputbox_paste_cb (GtkWidget *entry, gpointer ud)
+{
+	GtkClipboard *clip = gtk_clipboard_get (GDK_SELECTION_CLIPBOARD);
+	GdkPixbuf *img;
+	char *txt;
+
+	if (!current_sess)
+		return;
+
+	/* image paste → upload as PNG */
+	img = gtk_clipboard_wait_for_image (clip);
+	if (img)
+	{
+		gchar *buf = NULL;
+		gsize len = 0;
+		if (gdk_pixbuf_save_to_buffer (img, &buf, &len, "png", NULL, NULL) && buf)
+		{
+			blackbug_paste_bytes (current_sess, "image.png", "image/png",
+								  buf, (int) len);
+			g_free (buf);
+			/* a text entry can't hold an image anyway — always swallow */
+			g_signal_stop_emission_by_name (entry, "paste-clipboard");
+		}
+		g_object_unref (img);
+		return;
+	}
+
+	/* long text → upload as a paste (only swallow the paste if it succeeded) */
+	txt = gtk_clipboard_wait_for_text (clip);
+	if (txt)
+	{
+		int nl = 0;
+		char *p;
+		for (p = txt; *p; p++)
+			if (*p == '\n')
+				nl++;
+		if ((strlen (txt) > 400 || nl >= 4)
+			&& blackbug_paste_bytes (current_sess, "paste.txt", "text/plain",
+									 txt, (int) strlen (txt)))
+			g_signal_stop_emission_by_name (entry, "paste-clipboard");
+		g_free (txt);
+	}
+}
+
 static void
 mg_create_entry (session *sess, GtkWidget *box)
 {
@@ -3081,6 +3394,8 @@ mg_create_entry (session *sess, GtkWidget *box)
 							G_CALLBACK (mg_inputbox_focus), gui);
 	g_signal_connect (G_OBJECT (entry), "populate_popup",
 							G_CALLBACK (mg_inputbox_rightclick), NULL);
+	g_signal_connect (G_OBJECT (entry), "paste-clipboard",
+							G_CALLBACK (mg_inputbox_paste_cb), NULL);
 	g_signal_connect (G_OBJECT (entry), "word-check",
 							G_CALLBACK (mg_spellcheck_cb), NULL);
 	gtk_widget_grab_focus (entry);
@@ -3156,6 +3471,7 @@ mg_create_tabs (session_gui *gui)
 static gboolean
 mg_tabwin_focus_cb (GtkWindow * win, GdkEventFocus *event, gpointer userdata)
 {
+	bb_raise_log ("focus-in: window gained focus (WM activated/raised it)");
 	current_sess = current_tab;
 	if (current_sess)
 	{
@@ -3187,6 +3503,10 @@ mg_create_menu (session_gui *gui, GtkWidget *table, int away_state)
 	gtk_window_add_accel_group (GTK_WINDOW (gtk_widget_get_toplevel (table)),
 										 accel_group);
 	g_object_unref (accel_group);
+
+	/* Blackbug: Ctrl+P opens the fuzzy channel switcher (Ctrl+K stays colors) */
+	gtk_accel_group_connect (accel_group, GDK_KEY_p, GDK_CONTROL_MASK, 0,
+							 g_cclosure_new (G_CALLBACK (blackbug_switcher_accel), NULL, NULL));
 
 	gui->menu = menu_create_main (accel_group, TRUE, away_state, !gui->is_tab,
 											gui->menu_item);
@@ -3238,7 +3558,14 @@ mg_create_topwindow (session *sess)
 	/* left and right borders */
 	gtk_table_set_col_spacing (GTK_TABLE (table), 0, 1);
 	gtk_table_set_col_spacing (GTK_TABLE (table), 1, 1);
-	gtk_container_add (GTK_CONTAINER (win), table);
+	/* Blackbug: frameless treatment for the separate-window main window too */
+	{
+		GtkWidget *outer = gtk_vbox_new (FALSE, 0);
+		gtk_container_add (GTK_CONTAINER (win), outer);
+		blackbug_frame_init (win, outer);
+		gtk_box_pack_start (GTK_BOX (outer), table, TRUE, TRUE, 0);
+		gtk_widget_show (outer);
+	}
 
 	mg_create_irctab (sess, table);
 	mg_create_menu (sess->gui, table, sess->server->is_away);
@@ -3293,10 +3620,8 @@ mg_tabwindow_de_cb (GtkWidget *widget, GdkEvent *event, gpointer user_data)
 {
 	GSList *list;
 	session *sess;
-	GtkWindow *win = GTK_WINDOW(gtk_widget_get_toplevel (widget));
-
-	if (prefs.hex_gui_tray_close && gtkutil_tray_icon_supported (win) && tray_toggle_visibility (FALSE))
-		return TRUE;
+	/* Blackbug: closing the window always closes — never hides to the tray.
+	 * (The "close to tray" behaviour was removed on request.) */
 
 	/* check for remaining toplevel windows */
 	list = sess_list;
@@ -3367,7 +3692,14 @@ mg_create_tabwindow (session *sess)
 	/* left and right borders */
 	gtk_table_set_col_spacing (GTK_TABLE (table), 0, 1);
 	gtk_table_set_col_spacing (GTK_TABLE (table), 1, 1);
-	gtk_container_add (GTK_CONTAINER (win), table);
+	/* Blackbug: frameless window — wrap the table under our own title strip */
+	{
+		GtkWidget *outer = gtk_vbox_new (FALSE, 0);
+		gtk_container_add (GTK_CONTAINER (win), outer);
+		blackbug_frame_init (win, outer);
+		gtk_box_pack_start (GTK_BOX (outer), table, TRUE, TRUE, 0);
+		gtk_widget_show (outer);
+	}
 
 	mg_create_irctab (sess, table);
 	mg_create_tabs (sess->gui);
@@ -3573,7 +3905,13 @@ fe_set_nick (server *serv, char *newnick)
 		if (sess->server == serv)
 		{
 			if (current_tab == sess || !sess->gui->is_tab)
+			{
 				gtk_button_set_label (GTK_BUTTON (sess->gui->nick_label), newnick);
+				mg_set_nick_label (sess->gui->nick_label, newnick);	/* hash colour */
+			}
+			/* keep the "NETWORK — nick" row in sync with the new nick */
+			if (sess->type == SESS_SERVER)
+				fe_set_channel (sess);
 		}
 		list = list->next;
 	}
@@ -3604,8 +3942,25 @@ fe_set_away (server *serv)
 void
 fe_set_channel (session *sess)
 {
-	if (sess->res->tab != NULL)
-		chan_rename (sess->res->tab, sess->channel, prefs.hex_gui_tab_trunc);
+	if (sess->res->tab == NULL)
+		return;
+
+	/* CloudIRC: the network (server) row shows "NETWORK — yournick" so you can
+	 * see which nick you're connected with on each network. */
+	if (sess->type == SESS_SERVER)
+	{
+		char buf[256];
+		const char *net = sess->channel[0]
+			? sess->channel : server_get_network (sess->server, TRUE);
+		if (sess->server->nick[0])
+			g_snprintf (buf, sizeof buf, "%s \342\200\224 %s", net, sess->server->nick);
+		else
+			g_snprintf (buf, sizeof buf, "%s", net);
+		chan_rename (sess->res->tab, buf, 48);
+		return;
+	}
+
+	chan_rename (sess->res->tab, sess->channel, prefs.hex_gui_tab_trunc);
 }
 
 void
@@ -3654,8 +4009,12 @@ mg_changui_new (session *sess, restore_gui *res, int tab, int focus)
 
 	mg_add_chan (sess);
 
-	if (first_run || (prefs.hex_gui_tab_newtofront == FOCUS_NEW_ONLY_ASKED && focus)
-			|| prefs.hex_gui_tab_newtofront == FOCUS_NEW_ALL )
+	/* Blackbug: never let a newly-created background tab yank the current view
+	 * away. We honour an explicit focus request (the user's own /join, /query
+	 * or a clicked tab) and the very first tab, but ignore FOCUS_NEW_ALL so a
+	 * burst of incoming PMs or bouncer-replayed joins can't make the app jump
+	 * from channel to channel. */
+	if (first_run || focus)
 		chan_focus (res->tab);
 }
 
@@ -3755,6 +4114,8 @@ fe_server_callback (server *serv)
 void
 fe_session_callback (session *sess)
 {
+	fe_catchup_forget (sess);	/* Blackbug: drop any pending catch-up tally */
+	blackbug_typing_forget (sess);	/* Blackbug: drop typing state + timers */
 	gtk_xtext_buffer_free (sess->res->buffer);
 	g_object_unref (G_OBJECT (sess->res->user_model));
 

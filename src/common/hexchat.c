@@ -35,6 +35,7 @@
 #endif
 
 #include "hexchat.h"
+#include "blackbug-autoaway.h"
 #include "fe.h"
 #include "util.h"
 #include "cfgfiles.h"
@@ -379,6 +380,23 @@ hexchat_reinit_timers (void)
 	{
 		fe_timeout_remove (notify_tag);
 		notify_tag = 0;
+	}
+
+	/* Blackbug: auto-away idle checker (fixed 30s cadence, always on) */
+	{
+		static int autoaway_tag = 0;
+		if (autoaway_tag == 0)
+			autoaway_tag = fe_timeout_add_seconds (30, blackbug_autoaway_check, NULL);
+	}
+
+	/* Blackbug: anonymous install ping to app.blackbug.org — once per launch */
+	{
+		static int pinged = 0;
+		if (!pinged)
+		{
+			pinged = 1;
+			blackbug_ping_send ();
+		}
 	}
 
 	/* away status tracking */

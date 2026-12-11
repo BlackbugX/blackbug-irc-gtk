@@ -34,6 +34,8 @@
 #include "fe-gtk.h"
 
 #include "../common/hexchat.h"
+#include "../common/blackbug-autoaway.h"
+#include "blackbug-typing.h"
 #include "../common/hexchatc.h"
 #include "../common/cfgfiles.h"
 #include "../common/fe.h"
@@ -305,6 +307,15 @@ key_handle_key_press (GtkWidget *wid, GdkEventKey *evt, session *sess)
 	struct key_binding *kb;
 	int n;
 	GSList *list;
+
+	/* Blackbug: any keystroke counts as activity — resets the idle clock and
+	 * brings you back if auto-away marked you away. */
+	blackbug_autoaway_activity ();
+
+	/* Blackbug: a printable keystroke means you are typing - tell the channel
+	 * (IRCv3 +typing), throttled inside. */
+	if (evt->length > 0 && current_sess)
+		blackbug_typing_local (current_sess);
 
 	/* where did this event come from? */
 	list = sess_list;
@@ -1450,10 +1461,106 @@ offset_to_len (const char *str, glong offset)
 	return g_utf8_offset_to_pointer (str, offset) - str;
 }
 
+/* Blackbug: emoji autocomplete — type ':name' and press Tab to turn it into the
+ * emoji glyph (Convos-style). Exact name, or a unique prefix, both complete. */
+static const struct { const char *name; const char *glyph; } bb_emoji[] = {
+	{"smile","\360\237\230\204"},{"grin","\360\237\230\201"},{"joy","\360\237\230\202"},
+	{"rofl","\360\237\244\243"},{"laughing","\360\237\230\206"},{"wink","\360\237\230\211"},
+	{"blush","\360\237\230\212"},{"smirk","\360\237\230\217"},{"heart","\342\235\244\357\270\217"},
+	{"heart_eyes","\360\237\230\215"},{"kiss","\360\237\230\230"},{"thinking","\360\237\244\224"},
+	{"neutral","\360\237\230\220"},{"roll_eyes","\360\237\231\204"},{"unamused","\360\237\230\222"},
+	{"cry","\360\237\230\242"},{"sob","\360\237\230\255"},{"rage","\360\237\230\241"},
+	{"angry","\360\237\230\240"},{"sweat","\360\237\230\205"},{"fearful","\360\237\230\250"},
+	{"scream","\360\237\230\261"},{"shrug","\302\257\\_(\343\203\204)_/\302\257"},
+	{"sunglasses","\360\237\230\216"},{"cool","\360\237\230\216"},{"nerd","\360\237\244\223"},
+	{"thumbsup","\360\237\221\215"},{"+1","\360\237\221\215"},{"thumbsdown","\360\237\221\216"},
+	{"-1","\360\237\221\216"},{"ok_hand","\360\237\221\214"},{"wave","\360\237\221\213"},
+	{"clap","\360\237\221\217"},{"pray","\360\237\231\217"},{"muscle","\360\237\222\252"},
+	{"facepalm","\360\237\244\246"},{"point_up","\342\230\235\357\270\217"},
+	{"fire","\360\237\224\245"},{"100","\360\237\222\257"},{"tada","\360\237\216\211"},
+	{"rocket","\360\237\232\200"},{"eyes","\360\237\221\200"},{"star","\342\255\220"},
+	{"sparkles","\342\234\250"},{"zzz","\360\237\222\244"},{"poop","\360\237\222\251"},
+	{"skull","\360\237\222\200"},{"ghost","\360\237\221\273"},{"alien","\360\237\221\275"},
+	{"robot","\360\237\244\226"},{"clown","\360\237\244\241"},{"party","\360\237\245\263"},
+	{"heart_fire","\342\235\244\357\270\217\342\200\215\360\237\224\245"},
+	{"beer","\360\237\215\272"},{"coffee","\342\230\225"},{"pizza","\360\237\215\225"},
+	{"check","\342\234\205"},{"x","\342\235\214"},{"warning","\342\232\240\357\270\217"},
+	{"question","\342\235\223"},{"exclamation","\342\235\227"},{"bulb","\360\237\222\241"},
+	{"bug","\360\237\220\236"},{"ladybug","\360\237\220\236"},{"wink2","\360\237\230\234"},
+	{"tongue","\360\237\230\233"},{"zany","\360\237\244\252"},{"hundred","\360\237\222\257"},
+	{"wink_tongue","\360\237\230\234"},{"raised_hands","\360\237\231\214"},
+	{NULL,NULL}
+};
+
+static const char *
+bb_emoji_lookup (const char *name)
+{
+	int i, match = -1, matches = 0;
+	size_t nl = strlen (name);
+	for (i = 0; bb_emoji[i].name; i++)
+	{
+		if (!strcmp (bb_emoji[i].name, name))
+			return bb_emoji[i].glyph;		/* exact wins immediately */
+		if (!strncmp (bb_emoji[i].name, name, nl))
+		{
+			match = i;
+			matches++;
+		}
+	}
+	return (matches == 1) ? bb_emoji[match].glyph : NULL;	/* unique prefix */
+}
+
+static int
+bb_try_emoji_complete (GtkWidget *t)
+{
+	const char *text = SPELL_ENTRY_GET_TEXT (t);
+	int cpos = SPELL_ENTRY_GET_POS (t);
+	const char *cur = g_utf8_offset_to_pointer (text, cpos);
+	const char *p = cur, *colon = NULL, *glyph;
+	char name[64];
+	int nlen, colon_off;
+	GString *s;
+
+	while (p > text)
+	{
+		const char *prev = g_utf8_find_prev_char (text, p);
+		if (!prev)
+			break;
+		if (*prev == ':') { colon = prev; break; }
+		if (!(g_ascii_isalnum ((guchar) *prev) || *prev == '_'
+			  || *prev == '+' || *prev == '-'))
+			break;
+		p = prev;
+	}
+	if (!colon)
+		return 0;
+	nlen = cur - (colon + 1);
+	if (nlen < 1 || nlen >= (int) sizeof name)
+		return 0;
+	memcpy (name, colon + 1, nlen);
+	name[nlen] = 0;
+	glyph = bb_emoji_lookup (name);
+	if (!glyph)
+		return 0;
+
+	colon_off = g_utf8_pointer_to_offset (text, colon);
+	s = g_string_new_len (text, colon - text);
+	g_string_append (s, glyph);
+	g_string_append (s, cur);		/* keep whatever followed the cursor */
+	SPELL_ENTRY_SET_TEXT (t, s->str);
+	SPELL_ENTRY_SET_POS (t, colon_off + g_utf8_strlen (glyph, -1));
+	g_string_free (s, TRUE);
+	return 1;
+}
+
 static int
 key_action_tab_comp (GtkWidget *t, GdkEventKey *entry, char *d1, char *d2,
 							struct session *sess)
 {
+	/* Blackbug: ':name' Tab -> emoji, before nick/command completion */
+	if (bb_try_emoji_complete (t))
+		return 2;
+
 	int len = 0, elen = 0, i = 0, cursor_pos, ent_start = 0, comp = 0, prefix_len, skip_len = 0;
 	gboolean is_nick = FALSE, is_cmd = FALSE, found = FALSE, has_nick_prefix = FALSE;
 	char ent[CHANLEN], *postfix = NULL, *result, *ch;

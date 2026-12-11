@@ -25,12 +25,14 @@ extern GtkWidget *parent_window;
 
 void mg_changui_new (session *sess, restore_gui *res, int tab, int focus);
 void mg_update_xtext (GtkWidget *wid);
+void mg_flatten_chrome (session_gui *gui);	/* CloudIRC: seamless flat chrome */
 void mg_open_quit_dialog (gboolean minimize_button);
 void mg_switch_page (int relative, int num);
 void mg_move_tab (session *, int delta);
 void mg_move_tab_family (session *, int delta);
 void mg_bring_tofront (GtkWidget *vbox);
 void mg_bring_tofront_sess (session *sess);
+void bb_raise_log (const char *what);		/* Blackbug: temp raise trace */
 void mg_decide_userlist (session *sess, gboolean switch_to_current);
 void mg_set_topic_tip (session *sess);
 GtkWidget *mg_create_generic_tab (char *name, char *title, int force_toplevel, int link_buttons, void *close_callback, void *userdata, int width, int height, GtkWidget **vbox_ret, void *family);

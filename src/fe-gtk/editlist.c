@@ -32,6 +32,7 @@
 #endif
 
 #include "fe-gtk.h"
+#include "blackbug-frame.h"
 
 #include "../common/hexchat.h"
 #include "../common/cfgfiles.h"
@@ -366,5 +367,6 @@ editlist_gui_open (char *title1, char *title2, GSList *list, char *title, char *
 	store = GTK_LIST_STORE (gtk_tree_view_get_model (GTK_TREE_VIEW (view)));
 	editlist_load (store, list);
 
+	blackbug_frame_dialog (editlist_win, "Edit List");
 	gtk_widget_show (editlist_win);
 }

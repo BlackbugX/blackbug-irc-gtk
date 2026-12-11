@@ -28,6 +28,7 @@
 		NULL, /* account name */		\
 		FALSE, /* identified to nick */ \
 		(time_t)0, /* timestamp */		\
+		0, /* Blackbug: +typing state */ \
 	}
 
 #define STRIP_COLON(word, word_eol, idx) (word)[(idx)][0] == ':' ? (word_eol)[(idx)]+1 : (word)[(idx)]
@@ -41,6 +42,7 @@ typedef struct
 	char *account;
 	gboolean identified;
 	time_t timestamp;
+	int typing;		/* Blackbug: IRCv3 +typing — 0 none, 1 active, 2 paused, 3 done */
 } message_tags_data;
 
 void message_tags_data_free (message_tags_data *tags_data);

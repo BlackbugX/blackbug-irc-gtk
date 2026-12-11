@@ -23,6 +23,7 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 #include "fe-gtk.h"
+#include "blackbug-frame.h"
 
 #include "../common/hexchat.h"
 #include "../common/ignore.h"
@@ -415,6 +416,7 @@ ignore_gui_open ()
 		
 		temp = temp->next;
 	}
+	blackbug_frame_dialog (ignorewin, "Ignore List");
 	gtk_widget_show (ignorewin);
 }
 

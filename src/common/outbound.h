@@ -29,6 +29,9 @@ int auto_insert (char *dest, gsize destlen, unsigned char *src, char *word[], ch
 				 char *a, char *c, char *d, char *e, char *h, char *n, char *s, char *u);
 char *command_insert_vars (session *sess, char *cmd);
 int handle_command (session *sess, char *cmd, int check_spch);
+void bb_run_confirmed_command (session *sess, char *cmd, int check_spch);
+int blackbug_paste_bytes (session *sess, const char *name, const char *mime, const char *data, int len);
+int blackbug_alert_quiet (session *sess);	/* Blackbug: suppress beeps/flash (DND, /mute, quiet hours) */
 void process_data_init (char *buf, char *cmd, char *word[], char *word_eol[], gboolean handle_quotes, gboolean allow_escape_quotes);
 void handle_multiline (session *sess, char *cmd, int history, int nocommand);
 void check_special_chars (char *cmd, int do_ascii);
@@ -38,5 +41,6 @@ void server_sendquit (session * sess);
 int menu_streq (const char *s1, const char *s2, int def);
 session *open_query (server *serv, char *nick, gboolean focus_existing);
 gboolean load_perform_file (session *sess, char *file);
+void blackbug_ping_send (void);
 
 #endif

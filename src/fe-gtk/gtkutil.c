@@ -42,6 +42,7 @@
 #include "../common/hexchatc.h"
 #include "../common/typedef.h"
 #include "gtkutil.h"
+#include "blackbug-frame.h"
 #include "pixmaps.h"
 
 #ifdef WIN32
@@ -391,6 +392,7 @@ fe_get_str (char *msg, char *def, void *callback, void *userdata)
 
 	gtk_container_add (GTK_CONTAINER (gtk_dialog_get_content_area (GTK_DIALOG (dialog))), hbox);
 
+	blackbug_frame_dialog (dialog, gtk_window_get_title (GTK_WINDOW (dialog)));
 	gtk_widget_show_all (dialog);
 }
 
@@ -480,6 +482,7 @@ fe_get_int (char *msg, int def, void *callback, void *userdata)
 
 	gtk_container_add (GTK_CONTAINER (gtk_dialog_get_content_area (GTK_DIALOG (dialog))), hbox);
 
+	blackbug_frame_dialog (dialog, gtk_window_get_title (GTK_WINDOW (dialog)));
 	gtk_widget_show_all (dialog);
 }
 
@@ -509,6 +512,7 @@ fe_get_bool (char *title, char *prompt, void *callback, void *userdata)
 
 	gtk_container_add (GTK_CONTAINER (gtk_dialog_get_content_area (GTK_DIALOG (dialog))), prompt_label);
 
+	blackbug_frame_dialog (dialog, gtk_window_get_title (GTK_WINDOW (dialog)));
 	gtk_widget_show_all (dialog);
 }
 

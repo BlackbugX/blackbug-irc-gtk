@@ -27,6 +27,7 @@
 #include "fe-gtk.h"
 #include "maingui.h"
 #include "gtkutil.h"
+#include "palette.h"	/* colors[] / COL_BG for the flat tree scrollbar */
 #include "blackbug-icons.h"
 #include "chanview.h"
 
@@ -617,6 +618,30 @@ chan_set_pulse (chan *ch, int level)
 	/* mention (level 2) -> blink the channel name until it's read */
 	if (level >= 2)
 		blink_start (ch);
+	else
+		blink_stop (ch);
+}
+
+/* CloudIRC: show an unread-mention COUNT badge in the pulse column (and keep
+ * the name blinking). n<=0 clears back to idle. */
+void
+chan_set_count (chan *ch, int n, int mention)
+{
+	GdkPixbuf *pix;
+
+	if (!ch)
+		return;
+	if (n <= 0)
+	{
+		chan_set_pulse (ch, 0);
+		return;
+	}
+	pix = blackbug_count_icon (n, 15, mention);
+	gtk_tree_store_set (ch->cv->store, &ch->iter, COL_PULSE, pix, -1);
+	if (pix)
+		g_object_unref (pix);
+	if (mention)
+		blink_start (ch);	/* only mentions blink the name */
 	else
 		blink_stop (ch);
 }

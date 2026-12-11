@@ -160,7 +160,9 @@ typedef struct session_gui
 		*input_box,
 		*flag_wid[NUM_FLAG_WIDS],		/* channelmode buttons */
 		*limit_entry,		  /* +l */
-		*key_entry;		  /* +k */
+		*key_entry,		  /* +k */
+		*bb_modes_label,	  /* Blackbug: shows raw channel modes e.g. +Rcst */
+		*bb_typing_label;	  /* Blackbug: "nick is typing…" (IRCv3 +typing) */
 
 		GtkWidget *shbox, *shentry;	/* search bar hbox */
 		gulong search_changed_signal; /* hook for search change event so blanking the box doesn't suck */

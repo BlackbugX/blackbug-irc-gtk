@@ -249,6 +249,9 @@ notify_announce_online (server * serv, struct notify_per_server *servnot,
 	    /* Let's do whois with idle time (like in /quote WHOIS %s %s) */
 
 	    char *wii_str = g_strdup_printf ("%s %s", nick, nick);
+	    /* background whois: hide the output AND keep the profile card from
+	     * popping up over whatever the user is doing (steals window focus) */
+	    serv->skip_next_whois = TRUE;
 	    serv->p_whois (serv, wii_str);
 	    g_free (wii_str);
 	}

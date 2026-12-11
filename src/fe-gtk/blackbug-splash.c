@@ -26,6 +26,7 @@
 #include "blackbug-icons.h"
 #include "blackbug-themes.h"
 #include "../common/cfgfiles.h"
+#include "../common/blackbug-crypt.h"	/* credential vault keyed by this password */
 
 /* ---- splash quote pool (ladybug voice; one line each) -------------------- */
 
@@ -182,6 +183,45 @@ lock_save (const char *user, const char *password)
 	g_free (data);
 	g_free (hash);
 	g_free (salt);
+	g_free (path);
+	g_key_file_free (kf);
+}
+
+/* Derive the credential-vault key from this unlock password.
+ *
+ * The vault needs a random salt that is NOT the verify-hash salt, kept next to
+ * the lock record. Existing locks (made before the vault existed) have none, so
+ * we generate and persist one the first time — a transparent migration that
+ * also upgrades any plaintext passwords to ciphertext on the next servlist
+ * save. */
+static void
+lock_vault_unlock (const char *password)
+{
+	GKeyFile *kf = g_key_file_new ();
+	char *path = lock_path ();
+	char *ksalt;
+
+	g_key_file_load_from_file (kf, path, G_KEY_FILE_KEEP_COMMENTS, NULL);
+	ksalt = g_key_file_get_string (kf, LOCK_GROUP, "key_salt", NULL);
+	if (!ksalt || !*ksalt)
+	{
+		g_free (ksalt);
+		ksalt = gen_salt ();	/* 32 hex chars */
+		g_key_file_set_string (kf, LOCK_GROUP, "key_salt", ksalt);
+		{
+			char *data;
+			gsize len;
+			data = g_key_file_to_data (kf, &len, NULL);
+			if (data && g_file_set_contents (path, data, len, NULL))
+				g_chmod (path, 0600);
+			g_free (data);
+		}
+	}
+
+	blackbug_vault_unlock (password, (const unsigned char *) ksalt,
+						   (int) strlen (ksalt));
+
+	g_free (ksalt);
 	g_free (path);
 	g_key_file_free (kf);
 }
@@ -419,7 +459,8 @@ restart:
 	gtk_window_set_decorated (GTK_WINDOW (dlg), FALSE);
 	gtk_window_set_position (GTK_WINDOW (dlg), GTK_WIN_POS_CENTER_ALWAYS);
 	gtk_window_set_resizable (GTK_WINDOW (dlg), FALSE);
-	gtk_window_set_keep_above (GTK_WINDOW (dlg), TRUE);
+	/* A normal window — NOT keep-above — so it never floats over fullscreen
+	 * apps (e.g. a YouTube video) if left sitting at the unlock prompt. */
 	gtk_widget_set_size_request (dlg, 372, -1);
 	if (pix_hexchat)
 		gtk_window_set_icon (GTK_WINDOW (dlg), pix_hexchat);
@@ -583,6 +624,7 @@ restart:
 				continue;
 			}
 			lock_save (u, p);
+			lock_vault_unlock (p);	/* arm the credential vault */
 			g_free (g_lock_user);
 			g_lock_user = g_strdup (u);
 			break;
@@ -592,6 +634,7 @@ restart:
 			const char *p = gtk_entry_get_text (GTK_ENTRY (pass_e));
 			if (lock_verify (p))
 			{
+				lock_vault_unlock (p);	/* arm the credential vault */
 				g_free (g_lock_user);
 				g_lock_user = g_strdup (saved_user ? saved_user : "");
 				break;

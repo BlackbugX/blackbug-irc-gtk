@@ -48,6 +48,73 @@
 #include "hexchatc.h"
 #include "chanopt.h"
 
+/* Blackbug: Convos-style rich formatting for incoming messages. Translates
+ * lightweight markdown into mIRC codes, display-side:
+ *   leading '>'  -> whole line greentext (colour 3)
+ *   *bold*       -> \002bold\002
+ *   _italic_     -> \035italic\035
+ * Returns a freshly g_malloc'd string, or NULL if nothing changed. Highlight
+ * detection runs on the original text, and is_hilight() strips codes anyway,
+ * so nick matching is unaffected. */
+#define BB_BOLD   "\002"
+#define BB_ITALIC "\035"
+static char *
+blackbug_rich_format (const char *in)
+{
+	GString *out;
+	const char *p, *t;
+	int bold = 0, ital = 0, changed = 0;
+
+	if (!in || !*in)
+		return NULL;
+
+	out = g_string_sized_new (strlen (in) + 16);
+
+	/* greentext: a leading '>' quotes the whole (single-line) message */
+	t = in;
+	while (*t == ' ')
+		t++;
+	if (*t == '>')
+	{
+		g_string_append (out, "\0033");	/* colour 3 = green */
+		changed = 1;
+	}
+
+	for (p = in; *p; p++)
+	{
+		unsigned char c = (unsigned char) *p;
+		unsigned char nx = (unsigned char) p[1];
+		int prev_boundary = (p == in) || p[-1] == ' ' || p[-1] == '(';
+		int next_boundary = (nx == 0 || nx == ' ' || nx == '.' || nx == ','
+							  || nx == '!' || nx == '?' || nx == ')' || nx == ':');
+
+		if (c == '*')
+		{
+			if (!bold && prev_boundary && nx && nx != ' ')
+			{ g_string_append (out, BB_BOLD); bold = 1; changed = 1; continue; }
+			if (bold && next_boundary)
+			{ g_string_append (out, BB_BOLD); bold = 0; changed = 1; continue; }
+		}
+		else if (c == '_')
+		{
+			if (!ital && prev_boundary && nx && nx != ' ')
+			{ g_string_append (out, BB_ITALIC); ital = 1; changed = 1; continue; }
+			if (ital && next_boundary)
+			{ g_string_append (out, BB_ITALIC); ital = 0; changed = 1; continue; }
+		}
+		g_string_append_c (out, (gchar) c);
+	}
+	if (bold)
+		g_string_append (out, BB_BOLD);
+	if (ital)
+		g_string_append (out, BB_ITALIC);
+
+	if (changed)
+		return g_string_free (out, FALSE);
+	g_string_free (out, TRUE);
+	return NULL;
+}
+
 
 void
 clear_channel (session *sess)
@@ -426,6 +493,7 @@ inbound_chanmsg (server *serv, session *sess, char *chan, char *from,
 	int hilight = FALSE;
 	char nickchar[2] = "\000";
 	char idtext[64];
+	char *bb_fmt = NULL;
 
 	if (!sess)
 	{
@@ -445,6 +513,7 @@ inbound_chanmsg (server *serv, session *sess, char *chan, char *from,
 	if (sess != current_tab)
 	{
 		sess->tab_state |= TAB_STATE_NEW_MSG;
+		sess->bb_unread++;		/* CloudIRC: unread message count (white badge) */
 		lastact_update (sess);
 	}
 
@@ -459,23 +528,36 @@ inbound_chanmsg (server *serv, session *sess, char *chan, char *from,
 			fromme = TRUE;
 	}
 
+	inbound_make_idtext (serv, idtext, sizeof (idtext), id);
+
+	/* Blackbug: a muted channel never highlights (no bell/blink/beep/feed).
+	 * Run highlight detection on the ORIGINAL text, before rich formatting. */
+	if (!fromme && !sess->blackbug_mute && is_hilight (from, text, sess, serv))
+	{
+		hilight = TRUE;
+		sess->bb_mentions++;		/* tree badge count */
+		/* log it for the in-window 🔔 Mentions feed */
+		fe_mention_add (sess, from, text);
+	}
+
+	/* Blackbug: tally for the "While you were away" catch-up recap, but only
+	 * for messages that land in a tab you're not currently looking at. */
+	if (sess != current_tab)
+		fe_catchup_record (sess, from, hilight);
+
+	/* Blackbug: Convos-style greentext + markdown (display-side) */
+	bb_fmt = blackbug_rich_format (text);
+	if (bb_fmt)
+		text = bb_fmt;
+
 	if (fromme)
 	{
 		if (prefs.hex_away_auto_unmark && serv->is_away && !tags_data->timestamp)
 			sess->server->p_set_back (sess->server);
 		EMIT_SIGNAL_TIMESTAMP (XP_TE_UCHANMSG, sess, from, text, nickchar, NULL,
 									  0, tags_data->timestamp);
+		g_free (bb_fmt);
 		return;
-	}
-
-	inbound_make_idtext (serv, idtext, sizeof (idtext), id);
-
-	/* Blackbug: a muted channel never highlights (no bell/blink/beep/feed) */
-	if (!sess->blackbug_mute && is_hilight (from, text, sess, serv))
-	{
-		hilight = TRUE;
-		/* log it for the in-window 🔔 Mentions feed */
-		fe_mention_add (sess, from, text);
 	}
 
 	if (sess->type == SESS_DIALOG)
@@ -487,6 +569,8 @@ inbound_chanmsg (server *serv, session *sess, char *chan, char *from,
 	else
 		EMIT_SIGNAL_TIMESTAMP (XP_TE_CHANMSG, sess, from, text, nickchar, idtext,
 									  0, tags_data->timestamp);
+
+	g_free (bb_fmt);
 }
 
 void
@@ -688,9 +772,11 @@ inbound_nameslist (server *serv, char *chan, char *names,
 									  names, NULL, NULL, 0, tags_data->timestamp);
 		return;
 	}
+	/* CloudIRC: the "Users on #chan: …" NAMES dump is spammy in the channel
+	 * (esp. on reconnect/replay) — show it in the server/status window instead. */
 	if (!sess->ignore_names)
-		EMIT_SIGNAL_TIMESTAMP (XP_TE_USERSONCHAN, sess, chan, names, NULL, NULL,
-									  0, tags_data->timestamp);
+		EMIT_SIGNAL_TIMESTAMP (XP_TE_USERSONCHAN, serv->server_session, chan, names,
+									  NULL, NULL, 0, tags_data->timestamp);
 
 	if (sess->end_of_names)
 	{
@@ -1689,6 +1775,8 @@ inbound_toggle_caps (server *serv, const char *extensions_str, gboolean enable)
 			serv->have_awaynotify = enable;
 		else if (!strcmp (extension, "account-tag"))
 			serv->have_account_tag = enable;
+		else if (!strcmp (extension, "message-tags"))
+			serv->have_message_tags = enable;	/* Blackbug: enables +typing */
 		else if (!strcmp (extension, "sasl"))
 		{
 			serv->have_sasl = enable;
@@ -1749,6 +1837,7 @@ static const char * const supported_caps[] = {
 	"setname",
 	"invite-notify",
 	"account-tag",
+	"message-tags",	/* Blackbug: client-only tags incl. +typing */
 	"extended-monitor",
 
 	/* ZNC */

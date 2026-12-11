@@ -31,6 +31,7 @@
 #include "../common/util.h"
 
 #include "fe-gtk.h"
+#include "blackbug-frame.h"
 #include "gtkutil.h"
 #include "menu.h"
 #include "pixmaps.h"
@@ -2258,5 +2259,6 @@ fe_serverlist_open (session *sess)
 	g_signal_connect (G_OBJECT (networks_tree), "key_press_event",
 							G_CALLBACK (servlist_net_keypress_cb), networks_tree);
 
+	blackbug_frame_dialog (serverlist_win, "Networks");
 	gtk_widget_show (serverlist_win);
 }

@@ -21,6 +21,7 @@
 #include <stdlib.h>
 
 #include "fe-gtk.h"
+#include "blackbug-frame.h"
 
 #include "../common/hexchat.h"
 #define PLUGIN_C
@@ -263,5 +264,6 @@ plugingui_open (void)
 
 	fe_pluginlist_update ();
 
+	blackbug_frame_dialog (plugin_window, "Plugins");
 	gtk_widget_show_all (plugin_window);
 }

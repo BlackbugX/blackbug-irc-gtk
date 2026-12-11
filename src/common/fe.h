@@ -160,6 +160,8 @@ void fe_ctrl_gui (session *sess, fe_gui_action action, int arg);
 int fe_gui_info (session *sess, int info_type);
 void *fe_gui_info_ptr (session *sess, int info_type);
 void fe_confirm (const char *message, void (*yesproc)(void *), void (*noproc)(void *), void *ud);
+/* Blackbug: pop a yes/no dialog for a dangerous command; on yes, re-run it. */
+void fe_confirm_command (session *sess, const char *cmd, int check_spch, const char *descr);
 char *fe_get_inputbox_contents (struct session *sess);
 int fe_get_inputbox_cursor (struct session *sess);
 void fe_set_inputbox_contents (struct session *sess, char *text);
@@ -203,6 +205,7 @@ struct whois_card_info
 	char server[320];
 	char channels[640];
 	char account[128];
+	char actual[320];	/* CloudIRC: actual user@host (IP), numeric 338 */
 	char away[320];	/* away message, or empty */
 	long idle;	/* seconds idle, or -1 */
 	long signon;	/* unix time, or 0 */
@@ -215,5 +218,13 @@ void fe_splash_dismiss (void);
 
 /* Blackbug: record a highlight/mention for the in-window 🔔 Mentions feed. */
 void fe_mention_add (struct session *sess, const char *from, const char *text);
+
+/* Blackbug: per-channel catch-up summary ("While you were away"). */
+void fe_catchup_record (struct session *sess, const char *nick, int hilight);
+void fe_catchup_flush (struct session *sess);
+void fe_catchup_forget (struct session *sess);
+
+/* Blackbug: IRCv3 typing indicator. state: 1 active, 2 paused, 3 done. */
+void fe_typing_set (struct session *sess, const char *nick, int state);
 
 #endif

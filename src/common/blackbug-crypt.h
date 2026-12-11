@@ -23,4 +23,38 @@ char *blackbug_encrypt (const char *plain);
  * the caller can fall back to treating the input as plaintext. */
 char *blackbug_decrypt (const char *token);
 
+/* ---- credential vault (Neo approach: Argon2id key from the app-lock
+ * password, AES-256-GCM, held in memory only) --------------------------------
+ *
+ * Used to encrypt saved server/ZNC passwords in servlist.conf at rest. Call
+ * blackbug_vault_unlock() once, right after a successful app-lock unlock, with
+ * the password and a persisted random salt. Thereafter encrypt/decrypt wrap
+ * individual secrets. With no key set (no lock / wrong build) encrypt and
+ * decrypt pass the value through unchanged, so secrets stay plaintext exactly
+ * like upstream and nothing is lost. */
+
+/* Derive and hold the vault key (Argon2id, PBKDF2 fallback). Safe to call with
+ * a wrong/empty password — it simply leaves the vault not-ready. */
+void blackbug_vault_unlock (const char *password, const unsigned char *salt, int salt_len);
+
+/* Wipe the in-memory vault key. */
+void blackbug_vault_lock (void);
+
+/* TRUE once a vault key is held (unlock happened and OpenSSL is present). */
+gboolean blackbug_vault_ready (void);
+
+/* TRUE if `s` is already one of our encrypted vault tokens ("@V@…"). Lets a
+ * caller spot legacy plaintext that should be re-saved encrypted. */
+gboolean blackbug_vault_is_token (const char *s);
+
+/* Wrap a secret for on-disk storage: "@V@<base64>" when the vault is ready,
+ * otherwise a plain copy of the input. Never returns NULL for non-NULL input.
+ * Free with g_free. */
+char *blackbug_vault_encrypt (const char *plain);
+
+/* Reverse: decrypt a "@V@..." token, pass a non-token value through unchanged,
+ * or return "" if a token can't be decrypted under the current key. Never
+ * returns NULL for non-NULL input. Free with g_free. */
+char *blackbug_vault_decrypt (const char *stored);
+
 #endif

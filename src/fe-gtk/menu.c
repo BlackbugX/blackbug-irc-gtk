@@ -29,8 +29,10 @@
 #endif
 
 #include "fe-gtk.h"
+#include "../common/blackbug-version.h"
 
 #include <gdk/gdkkeysyms.h>
+#include <gio/gio.h>		/* HTTPS network discovery for the bouncer login */
 
 #include "../common/hexchat.h"
 #include "../common/hexchatc.h"
@@ -43,6 +45,7 @@
 #include "../common/notify.h"
 #include "../common/util.h"
 #include "../common/text.h"
+#include "../common/blackbug-fancy.h"
 #include "xtext.h"
 #include "ascii.h"
 #include "banlist.h"
@@ -68,6 +71,7 @@
 #include "urlgrab.h"
 #include "userlistgui.h"
 #include "menu.h"
+#include "blackbug-frame.h"
 #include "servlistgui.h"
 
 static GSList *submenu_list;
@@ -809,14 +813,47 @@ static void
 menu_open_card_cb (GtkWidget *item, gpointer ud)
 {
 	char buf[512];
+	struct User *user;
+	struct whois_card_info info;
+	char *at;
 
 	if (!current_sess || !current_sess->server || !str_copy)
 		return;
 
-	/* ask for the card, hide the text; must be set before the command is sent */
+	/* 1) pop an INSTANT card from what the userlist already knows (no lag) */
+	user = userlist_find (current_sess, str_copy);
+	if (!user)
+		user = userlist_find_global (current_sess->server, str_copy);
+	if (user)
+	{
+		memset (&info, 0, sizeof info);
+		info.idle = -1;
+		g_strlcpy (info.nick, user->nick, sizeof info.nick);
+		if (user->hostname)
+		{
+			at = strchr (user->hostname, '@');
+			if (at)
+			{
+				int n = (int) (at - user->hostname);
+				if (n >= (int) sizeof info.user)
+					n = sizeof info.user - 1;
+				memcpy (info.user, user->hostname, n);
+				info.user[n] = 0;
+				g_strlcpy (info.host, at + 1, sizeof info.host);
+			}
+			else
+				g_strlcpy (info.host, user->hostname, sizeof info.host);
+		}
+		if (user->realname)   g_strlcpy (info.realname, user->realname, sizeof info.realname);
+		if (user->account)    g_strlcpy (info.account, user->account, sizeof info.account);
+		if (user->servername) g_strlcpy (info.server, user->servername, sizeof info.server);
+		fe_whois_card (current_sess->server, &info);
+	}
+
+	/* 2) fire a card-only WHOIS in the background; when it lands the card is
+	 * upgraded in place with the full info (channels, idle, sign-on, away). */
 	current_sess->server->skip_next_whois = 1;
 	current_sess->server->whois_want_card = 1;
-
 	g_snprintf (buf, sizeof (buf), "WHOIS %s %s", str_copy, str_copy);
 	handle_command (current_sess, buf, FALSE);
 }
@@ -1659,7 +1696,7 @@ menu_noplugin_info (void)
 									"%m  =  machine info\n"\
                            "%n  =  your nick\n"\
 									"%t  =  time/date\n"\
-                           "%v  =  HexChat version\n"\
+                           "%v  =  Blackbug.IRC version\n"\
                            "%2  =  word 2\n"\
                            "%3  =  word 3\n"\
                            "&2  =  word 2 to the end of line\n"\
@@ -1706,7 +1743,7 @@ menu_noplugin_info (void)
                            "%s  =  the URL string\n\n"\
                            "Putting a ! in front of the command\n"\
                            "indicates it should be sent to a\n"\
-                           "shell instead of HexChat")
+                           "shell instead of Blackbug.IRC")
 
 static void
 menu_usercommands (void)
@@ -1778,12 +1815,6 @@ menu_ctcpguiopen (void)
 	editlist_gui_open (NULL, NULL, ctcp_list, buf, "ctcpreply", "ctcpreply.conf", ctcp_help);
 }
 
-static void
-menu_docs (GtkWidget *wid, gpointer none)
-{
-	fe_open_url ("http://hexchat.readthedocs.org");
-}
-
 /* Blackbug: open a pre-filled bug report email to the support address */
 static void
 menu_bugreport (GtkWidget *wid, gpointer none)
@@ -1793,7 +1824,7 @@ menu_bugreport (GtkWidget *wid, gpointer none)
 	body = g_strdup_printf (
 		"Describe the bug here...\n\n"
 		"----\nBlackbug.IRC %s\nOS: %s\n",
-		PACKAGE_VERSION, get_sys_str (0));
+		BLACKBUG_VERSION, get_sys_str (0));
 	enc = g_uri_escape_string (body, NULL, FALSE);	/* encode newlines/spaces */
 	url = g_strdup_printf (
 		"mailto:prostitute@live.com?subject=Blackbug.IRC%%20bug%%20report&body=%s",
@@ -1945,7 +1976,7 @@ menu_about (GtkWidget *wid, gpointer sess)
 				get_sys_str (0));
 
 	gtk_about_dialog_set_program_name (dialog, _(DISPLAY_NAME));
-	gtk_about_dialog_set_version (dialog, PACKAGE_VERSION);
+	gtk_about_dialog_set_version (dialog, BLACKBUG_VERSION);
 	gtk_about_dialog_set_license (dialog, license); /* gtk3 can use GTK_LICENSE_GPL_2_0 */
 	gtk_about_dialog_set_website (dialog, "https://blackbug.org");
 	gtk_about_dialog_set_website_label (dialog, "blackbug.org");
@@ -1970,6 +2001,7 @@ menu_about (GtkWidget *wid, gpointer sess)
 		}
 	}
 
+	blackbug_frame_dialog (GTK_WIDGET (dialog), "About");
 	gtk_widget_show_all (GTK_WIDGET(dialog));
 }
 
@@ -1978,13 +2010,397 @@ menu_about (GtkWidget *wid, gpointer sess)
 static void menu_theme_midnight (GtkWidget *w, gpointer d) { blackbug_theme_apply (0); }
 static void menu_theme_nord     (GtkWidget *w, gpointer d) { blackbug_theme_apply (1); }
 static void menu_theme_forest   (GtkWidget *w, gpointer d) { blackbug_theme_apply (2); }
-static void menu_theme_lilac    (GtkWidget *w, gpointer d) { blackbug_theme_apply (3); }
-static void menu_theme_sakura   (GtkWidget *w, gpointer d) { blackbug_theme_apply (4); }
-static void menu_theme_mono     (GtkWidget *w, gpointer d) { blackbug_theme_apply (5); }
+static void menu_theme_sunset   (GtkWidget *w, gpointer d) { blackbug_theme_apply (3); }
+static void menu_theme_vapor    (GtkWidget *w, gpointer d) { blackbug_theme_apply (4); }
+static void menu_theme_ocean    (GtkWidget *w, gpointer d) { blackbug_theme_apply (5); }
+static void menu_theme_mono     (GtkWidget *w, gpointer d) { blackbug_theme_apply (6); }
+
+/* Blackbug: Fancy Text — turn whatever is in the input box into a Unicode
+ * style (same engine as /fancy), ready to send. One thin callback per style. */
+static void
+menu_fancy_apply (const char *style)
+{
+	const char *text;
+	char *out;
+
+	if (!current_sess)
+		return;
+	text = fe_get_inputbox_contents (current_sess);
+	if (!text || !text[0])
+	{
+		PrintText (current_sess,
+			"\0038Fancy:\017 type something in the input box first, then pick a style.");
+		return;
+	}
+	out = blackbug_fancy_text (style, text);
+	if (out)
+	{
+		fe_set_inputbox_contents (current_sess, out);
+		g_free (out);
+	}
+}
+static void menu_fancy_script    (GtkWidget *w, gpointer d) { menu_fancy_apply ("script"); }
+static void menu_fancy_fraktur   (GtkWidget *w, gpointer d) { menu_fancy_apply ("fraktur"); }
+static void menu_fancy_double    (GtkWidget *w, gpointer d) { menu_fancy_apply ("double"); }
+static void menu_fancy_mono      (GtkWidget *w, gpointer d) { menu_fancy_apply ("mono"); }
+static void menu_fancy_wide      (GtkWidget *w, gpointer d) { menu_fancy_apply ("wide"); }
+static void menu_fancy_bubble    (GtkWidget *w, gpointer d) { menu_fancy_apply ("bubble"); }
+static void menu_fancy_bold      (GtkWidget *w, gpointer d) { menu_fancy_apply ("bold"); }
+static void menu_fancy_italic    (GtkWidget *w, gpointer d) { menu_fancy_apply ("italic"); }
+static void menu_fancy_smallcaps (GtkWidget *w, gpointer d) { menu_fancy_apply ("smallcaps"); }
+
+/* minimal JSON string escaping (quotes, backslash, control chars) */
+static char *
+bb_json_escape (const char *s)
+{
+	GString *o = g_string_new (NULL);
+	for (; s && *s; s++)
+	{
+		if (*s == '"' || *s == '\\')
+		{
+			g_string_append_c (o, '\\');
+			g_string_append_c (o, *s);
+		}
+		else if ((unsigned char) *s < 0x20)
+			g_string_append_printf (o, "\\u%04x", (unsigned char) *s);
+		else
+			g_string_append_c (o, *s);
+	}
+	return g_string_free (o, FALSE);
+}
+
+/* Blackbug: ask an app.* bouncer for this user's network names over HTTPS
+ * (POST /api/bouncer/networks). Returns the newline-separated list (caller
+ * frees) or NULL on any failure. GIO + TLS, HTTP/1.0 so the reply is never
+ * chunked; synchronous with a short timeout — fine for a one-shot action. */
+static char *
+bb_fetch_networks (const char *server, const char *user, const char *pass)
+{
+	GSocketClient *client;
+	GSocketConnection *conn;
+	GOutputStream *out;
+	GInputStream *in;
+	GString *req, *resp;
+	char body[1200], buf[2048];
+	char *juser, *jpass, *eol, *hdr_end, *result = NULL;
+	gssize n;
+	GError *err = NULL;
+
+	juser = bb_json_escape (user);
+	jpass = bb_json_escape (pass);
+	g_snprintf (body, sizeof body, "{\"username\":\"%s\",\"password\":\"%s\"}", juser, jpass);
+	g_free (juser);
+	g_free (jpass);
+
+	client = g_socket_client_new ();
+	g_socket_client_set_tls (client, TRUE);
+	g_socket_client_set_timeout (client, 8);
+	conn = g_socket_client_connect_to_host (client, server, 443, NULL, &err);
+	if (!conn)
+	{
+		if (err) g_error_free (err);
+		g_object_unref (client);
+		return NULL;
+	}
+
+	out = g_io_stream_get_output_stream (G_IO_STREAM (conn));
+	in = g_io_stream_get_input_stream (G_IO_STREAM (conn));
+
+	req = g_string_new (NULL);
+	g_string_append_printf (req,
+		"POST /api/bouncer/networks HTTP/1.0\r\n"
+		"Host: %s\r\n"
+		"Content-Type: application/json\r\n"
+		"Content-Length: %d\r\n"
+		"Connection: close\r\n"
+		"User-Agent: Blackbug.IRC\r\n"
+		"\r\n%s", server, (int) strlen (body), body);
+
+	if (g_output_stream_write_all (out, req->str, req->len, NULL, NULL, &err))
+	{
+		resp = g_string_new (NULL);
+		while ((n = g_input_stream_read (in, buf, sizeof buf, NULL, &err)) > 0)
+			g_string_append_len (resp, buf, n);
+
+		/* status line must say 200 */
+		eol = strstr (resp->str, "\r\n");
+		if (eol)
+		{
+			*eol = 0;
+			if (strstr (resp->str, " 200 "))
+			{
+				*eol = '\r';
+				hdr_end = strstr (resp->str, "\r\n\r\n");
+				if (hdr_end)
+					result = g_strdup (hdr_end + 4);
+			}
+		}
+		g_string_free (resp, TRUE);
+	}
+	if (err) g_error_free (err);
+	g_string_free (req, TRUE);
+	g_io_stream_close (G_IO_STREAM (conn), NULL, NULL);
+	g_object_unref (conn);
+	g_object_unref (client);
+	return result;
+}
+
+/* Blackbug: build (or refresh) one auto-connecting TLS bouncer network for a
+ * single network on a given app.* server. Login is the ZNC-style server
+ * password user/network:password, so each entry attaches to exactly that
+ * network. Entry is named "<server>/<network>" so multiple servers coexist. */
+static ircnet *
+bb_make_bouncer_net (const char *server, const char *user, const char *pass,
+							const char *network)
+{
+	char netname[200];
+	char srv[160];
+	char login[700];
+	ircnet *net;
+	int pos = 0;
+
+	g_snprintf (netname, sizeof netname, "%s/%s", server, network);
+	net = servlist_net_find (netname, &pos, strcmp);
+	if (!net)
+		net = servlist_net_add (netname,
+			_("Blackbug.IRC bouncer \342\200\224 auto-created."), FALSE);
+	if (!net)
+		return NULL;
+
+	if (!net->servlist)
+	{
+		g_snprintf (srv, sizeof srv, "%s/6697", server);
+		servlist_server_add (net, srv);
+	}
+	net->flags |= FLAG_USE_SSL | FLAG_AUTO_CONNECT;		/* TLS + connect on start */
+	net->logintype = LOGIN_PASS;						/* ZNC server password */
+
+	g_snprintf (login, sizeof login, "%s/%s:%s", user, network, pass);
+	g_free (net->pass);
+	net->pass = g_strdup (login);
+	g_free (net->nick);
+	net->nick = g_strdup (user);
+	return net;
+}
+
+/* set up + connect every network in a comma/newline separated list */
+static int
+bb_setup_networks (const char *server, const char *user, const char *pass,
+						 const char *list)
+{
+	gchar **arr;
+	int i, made = 0;
+
+	arr = g_strsplit_set (list, ",\r\n", -1);
+	for (i = 0; arr[i]; i++)
+	{
+		char *nm = g_strstrip (arr[i]);
+		ircnet *net;
+		if (!nm[0])
+			continue;
+		net = bb_make_bouncer_net (server, user, pass, nm);
+		if (net)
+		{
+			servlist_connect (current_sess, net, TRUE);
+			made++;
+		}
+	}
+	g_strfreev (arr);
+	return made;
+}
+
+/* Blackbug: give a window rounded corners + no WM frame (our house style). The
+ * rounded region is re-applied on every size-allocate so it tracks resizes.
+ * Hard-edged (shape mask) so it works with or without a compositor. */
+/* integer sqrt (floor) — avoids linking libm into fe-gtk just for corners */
+static int
+bb_isqrt (int v)
+{
+	int x = 0;
+	while ((x + 1) * (x + 1) <= v)
+		x++;
+	return x;
+}
+
+static gboolean
+bb_round_size_alloc (GtkWidget *w, GdkRectangle *alloc, gpointer radp)
+{
+	int r = GPOINTER_TO_INT (radp);
+	int width = alloc->width, height = alloc->height, y;
+	GdkWindow *gw = gtk_widget_get_window (w);
+	GdkRegion *region;
+	GdkRectangle rect;
+
+	if (!gw || width < 2 * r || height < 2 * r)
+		return FALSE;
+
+	region = gdk_region_new ();
+	rect.x = 0; rect.y = r; rect.width = width; rect.height = height - 2 * r;
+	gdk_region_union_with_rect (region, &rect);
+	for (y = 0; y < r; y++)
+	{
+		int dy = r - y;
+		int dx = r - bb_isqrt (r * r - dy * dy);
+		rect.height = 1; rect.x = dx; rect.width = width - 2 * dx;
+		rect.y = y;              gdk_region_union_with_rect (region, &rect);
+		rect.y = height - 1 - y; gdk_region_union_with_rect (region, &rect);
+	}
+	gdk_window_shape_combine_region (gw, region, 0, 0);
+	gdk_region_destroy (region);
+	return FALSE;
+}
+
+static void
+bb_window_round_frameless (GtkWidget *win, int radius)
+{
+	gtk_window_set_decorated (GTK_WINDOW (win), FALSE);
+	g_signal_connect (win, "size-allocate",
+					  G_CALLBACK (bb_round_size_alloc), GINT_TO_POINTER (radius));
+}
+
+/* Blackbug: smart bouncer login. Ask once for the app.* server, username and
+ * password; the networks field is optional — left blank we fetch the account's
+ * network list straight from the server. Each network becomes an auto-connecting
+ * TLS entry (user/network:password) and connects now. Re-running just refreshes. */
+static void
+menu_bouncer_login (GtkWidget *wid, gpointer none)
+{
+	GtkWidget *dialog, *content, *tbl, *head;
+	GtkWidget *l0, *l1, *l2, *l3, *e_srv, *e_user, *e_pass, *e_nets;
+	gint resp;
+
+	dialog = gtk_dialog_new_with_buttons (_("Login to app server"),
+		NULL, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+		GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
+		_("Connect"), GTK_RESPONSE_OK, NULL);
+	gtk_dialog_set_default_response (GTK_DIALOG (dialog), GTK_RESPONSE_OK);
+	gtk_container_set_border_width (GTK_CONTAINER (dialog), 12);
+	gtk_window_set_position (GTK_WINDOW (dialog), GTK_WIN_POS_CENTER);
+	bb_window_round_frameless (dialog, 16);
+
+	content = gtk_dialog_get_content_area (GTK_DIALOG (dialog));
+
+	head = gtk_label_new (NULL);
+	gtk_label_set_markup (GTK_LABEL (head),
+		"<b>\360\237\220\236 Login to your Blackbug app server</b>");
+	gtk_misc_set_alignment (GTK_MISC (head), 0, 0.5);
+	gtk_box_pack_start (GTK_BOX (content), head, FALSE, FALSE, 2);
+	gtkutil_label_new (
+		_("Leave Networks blank to pull your network list from the server and\n"
+		  "auto-connect to all of them. Each becomes a TLS bouncer connection."),
+		content);
+
+	tbl = gtk_table_new (4, 2, FALSE);
+	gtk_table_set_row_spacings (GTK_TABLE (tbl), 4);
+	gtk_table_set_col_spacings (GTK_TABLE (tbl), 8);
+	gtk_box_pack_start (GTK_BOX (content), tbl, FALSE, FALSE, 6);
+
+	l0 = gtk_label_new (_("Server:"));
+	l1 = gtk_label_new (_("Username:"));
+	l2 = gtk_label_new (_("Password:"));
+	l3 = gtk_label_new (_("Networks:"));
+	gtk_misc_set_alignment (GTK_MISC (l0), 0, 0.5);
+	gtk_misc_set_alignment (GTK_MISC (l1), 0, 0.5);
+	gtk_misc_set_alignment (GTK_MISC (l2), 0, 0.5);
+	gtk_misc_set_alignment (GTK_MISC (l3), 0, 0.5);
+
+	e_srv  = gtk_entry_new ();
+	e_user = gtk_entry_new ();
+	e_pass = gtk_entry_new ();
+	e_nets = gtk_entry_new ();
+	gtk_entry_set_text (GTK_ENTRY (e_srv), "app.blackbug.org");
+	gtk_widget_set_tooltip_text (e_srv,
+		_("Your Blackbug app server, e.g. app.blackbug.org, app.ddoser.org, app.ircbox.net"));
+	gtk_entry_set_visibility (GTK_ENTRY (e_pass), FALSE);
+	gtk_widget_set_tooltip_text (e_nets,
+		_("Optional. Comma-separated network names exactly as on the server; "
+		  "blank = fetch and connect all your networks automatically."));
+	gtk_entry_set_activates_default (GTK_ENTRY (e_srv), TRUE);
+	gtk_entry_set_activates_default (GTK_ENTRY (e_user), TRUE);
+	gtk_entry_set_activates_default (GTK_ENTRY (e_pass), TRUE);
+	gtk_entry_set_activates_default (GTK_ENTRY (e_nets), TRUE);
+
+	gtk_table_attach_defaults (GTK_TABLE (tbl), l0, 0, 1, 0, 1);
+	gtk_table_attach_defaults (GTK_TABLE (tbl), e_srv, 1, 2, 0, 1);
+	gtk_table_attach_defaults (GTK_TABLE (tbl), l1, 0, 1, 1, 2);
+	gtk_table_attach_defaults (GTK_TABLE (tbl), e_user, 1, 2, 1, 2);
+	gtk_table_attach_defaults (GTK_TABLE (tbl), l2, 0, 1, 2, 3);
+	gtk_table_attach_defaults (GTK_TABLE (tbl), e_pass, 1, 2, 2, 3);
+	gtk_table_attach_defaults (GTK_TABLE (tbl), l3, 0, 1, 3, 4);
+	gtk_table_attach_defaults (GTK_TABLE (tbl), e_nets, 1, 2, 3, 4);
+
+	gtk_widget_show_all (dialog);
+	resp = gtk_dialog_run (GTK_DIALOG (dialog));
+
+	if (resp == GTK_RESPONSE_OK)
+	{
+		char *server = g_strdup (gtk_entry_get_text (GTK_ENTRY (e_srv)));
+		char *user   = g_strdup (gtk_entry_get_text (GTK_ENTRY (e_user)));
+		char *pass   = g_strdup (gtk_entry_get_text (GTK_ENTRY (e_pass)));
+		char *nets   = g_strdup (gtk_entry_get_text (GTK_ENTRY (e_nets)));
+
+		g_strstrip (server);
+		g_strstrip (user);
+		g_strstrip (nets);
+		if (!server[0])
+		{
+			g_free (server);
+			server = g_strdup ("app.blackbug.org");
+		}
+
+		if (user[0] && pass[0])
+		{
+			char *fetched = NULL;
+			const char *list = nets;
+			int made = 0;
+
+			if (!nets[0])
+			{
+				fetched = bb_fetch_networks (server, user, pass);
+				list = fetched;
+			}
+
+			if (list && list[0])
+				made = bb_setup_networks (server, user, pass, list);
+
+			if (made)
+			{
+				servlist_save ();
+				if (current_sess)
+					PrintTextf (current_sess,
+						"\0038\360\237\220\236\017 %s: set up and connecting \0032%d\017 "
+						"network(s) \342\200\224 they auto-connect from now on.", server, made);
+			}
+			else if (current_sess)
+			{
+				if (!nets[0])
+					PrintTextf (current_sess,
+						"\0038\360\237\220\236\017 Couldn't fetch your networks from \0034%s\017 "
+						"\342\200\224 check the server/username/password, or type the network "
+						"names in the Networks box.", server);
+				else
+					PrintText (current_sess,
+						"\0038\360\237\220\236\017 Bouncer login: no networks were set up.");
+			}
+			g_free (fetched);
+		}
+		else if (current_sess)
+			PrintText (current_sess,
+				"\0038\360\237\220\236\017 Bouncer login: username and password are required.");
+
+		g_free (server);
+		g_free (user);
+		g_free (pass);
+		g_free (nets);
+	}
+
+	gtk_widget_destroy (dialog);
+}
 
 static struct mymenu mymenu[] = {
 	{"\360\237\220\236", 0, 0, M_NEWMENU, MENU_ID_HEXCHAT, 0, 1},	/* 🐞 brand menu */
 	{N_("Network Li_st"), menu_open_server_list, (char *)&pix_book, M_MENUPIX, 0, 0, 1, GDK_KEY_s},
+	{N_("Login to app.blackbug.org (Bouncer)"), menu_bouncer_login, 0, M_MENUITEM, 0, 0, 1},
 	{0, 0, 0, M_SEP, 0, 0, 0},
 
 	{N_("_New"), 0, GTK_STOCK_NEW, M_MENUSUB, 0, 0, 1},
@@ -2078,16 +2494,28 @@ static struct mymenu mymenu[] = {
 		{N_("Search Previous"   ), menu_search_prev, GTK_STOCK_FIND, M_MENUSTOCK, 0, 0, 1, GDK_KEY_G},
 		{0, 0, 0, M_END, 0, 0, 0},
 
+	{N_("Fancy Text"), 0, 0, M_MENUSUB, 0, 0, 1},	/* styles the input box (like /fancy) */
+		{N_("Script"),        menu_fancy_script,    0, M_MENUITEM, 0, 0, 1},
+		{N_("Fraktur"),       menu_fancy_fraktur,   0, M_MENUITEM, 0, 0, 1},
+		{N_("Double-struck"), menu_fancy_double,    0, M_MENUITEM, 0, 0, 1},
+		{N_("Monospace"),     menu_fancy_mono,      0, M_MENUITEM, 0, 0, 1},
+		{N_("Wide"),          menu_fancy_wide,      0, M_MENUITEM, 0, 0, 1},
+		{N_("Bubble"),        menu_fancy_bubble,    0, M_MENUITEM, 0, 0, 1},
+		{N_("Bold"),          menu_fancy_bold,      0, M_MENUITEM, 0, 0, 1},
+		{N_("Italic"),        menu_fancy_italic,    0, M_MENUITEM, 0, 0, 1},
+		{N_("Small Caps"),    menu_fancy_smallcaps, 0, M_MENUITEM, 0, 0, 1},
+		{0, 0, 0, M_END, 0, 0, 0},
+
 	{N_("_Themes"), 0, 0, M_NEWMENU, 0, 0, 1},
 		{N_("Midnight"), menu_theme_midnight, 0, M_MENUITEM, 0, 0, 1},
 		{N_("Nord"),     menu_theme_nord,     0, M_MENUITEM, 0, 0, 1},
 		{N_("Forest"),   menu_theme_forest,   0, M_MENUITEM, 0, 0, 1},
-		{N_("Lilac"),    menu_theme_lilac,    0, M_MENUITEM, 0, 0, 1},
-		{N_("Sakura"),   menu_theme_sakura,   0, M_MENUITEM, 0, 0, 1},
+		{N_("Sunset"),   menu_theme_sunset,   0, M_MENUITEM, 0, 0, 1},
+		{N_("Vapor"),    menu_theme_vapor,    0, M_MENUITEM, 0, 0, 1},
+		{N_("Ocean"),    menu_theme_ocean,    0, M_MENUITEM, 0, 0, 1},
 		{N_("Black & White"), menu_theme_mono, 0, M_MENUITEM, 0, 0, 1},
 
 	{N_("_Help"), 0, 0, M_NEWMENU, 0, 0, 1},	/* 74 */
-	{N_("_Contents"), menu_docs, GTK_STOCK_HELP, M_MENUSTOCK, 0, 0, 1, GDK_KEY_F1},
 	{N_("_Report a Bug" ELLIPSIS), menu_bugreport, 0, M_MENUITEM, 0, 0, 1},
 	{N_("_About"), menu_about, GTK_STOCK_ABOUT, M_MENUSTOCK, 0, 0, 1},
 
@@ -2573,7 +3001,7 @@ menu_item_icon_key (const char *eng)
 	if (strstr (buf, "replace") || strstr (buf, "text events") ||
 		 strstr (buf, "command")) return "settings";
 	if (strstr (buf, "midnight") || strstr (buf, "nord") || strstr (buf, "forest") ||
-		 strstr (buf, "lilac") || strstr (buf, "sakura")) return "themes";
+		 strstr (buf, "sunset") || strstr (buf, "vapor") || strstr (buf, "ocean")) return "themes";
 	return "dot";
 }
 

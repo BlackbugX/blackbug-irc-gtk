@@ -701,6 +701,15 @@ handle_mode (server * serv, char *word[], char *word_eol[],
 	if (*modes == 0)
 		return;	/* beyondirc's blank modes */
 
+	/* Blackbug: swallow the bare self "+x" (hidden-host cloak) notice. On
+	 * Undernet and friends it re-fires on every (re)connect / X-service auth,
+	 * so a flapping bouncer link spams the window with "* +x" lines that carry
+	 * no new information. Only the standalone self +x is hidden — any other
+	 * umode change, and +x combined with other modes, still prints. */
+	if (!numeric_324 && chan && serv->nick[0]
+		 && !serv->p_cmp (chan, serv->nick) && !strcmp (modes, "+x"))
+		return;
+
 	sess = find_channel (serv, chan);
 	if (!sess)
 	{

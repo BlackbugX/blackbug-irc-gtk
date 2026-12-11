@@ -20,6 +20,7 @@
 #include "gtkutil.h"
 #include "pixmaps.h"
 #include "blackbug-icons.h"
+#include "blackbug-frame.h"
 #include "blackbug-mentions.h"
 
 #define MENTION_MAX 250
@@ -213,6 +214,9 @@ blackbug_mentions_show (void)
 	}
 
 	mention_win = gtk_window_new (GTK_WINDOW_TOPLEVEL);
+	gtk_window_set_type_hint (GTK_WINDOW (mention_win), GDK_WINDOW_TYPE_HINT_DIALOG);
+	gtk_window_set_skip_taskbar_hint (GTK_WINDOW (mention_win), TRUE);
+	if (parent_window) gtk_window_set_transient_for (GTK_WINDOW (mention_win), GTK_WINDOW (parent_window));
 	gtk_window_set_title (GTK_WINDOW (mention_win),
 		"\360\237\224\224 Mentions \342\200\224 Blackbug.IRC");	/* 🔔 */
 	gtk_window_set_default_size (GTK_WINDOW (mention_win), 620, 380);
@@ -277,5 +281,6 @@ blackbug_mentions_show (void)
 		G_CALLBACK (gtk_widget_destroy), mention_win);
 	gtk_box_pack_start (GTK_BOX (bbox), close, FALSE, FALSE, 0);
 
+	blackbug_frame_dialog (mention_win, "Mentions");
 	gtk_widget_show_all (mention_win);
 }

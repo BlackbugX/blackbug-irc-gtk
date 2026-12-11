@@ -356,32 +356,18 @@ backend_get_text_width_slp (GtkXText *xtext, guchar *str, GSList *slp)
 	return width;
 }
 
-/* simplified version of gdk_draw_layout_line_with_colors() */
-
-static void 
+static void
 xtext_draw_layout_line (GdkDrawable      *drawable,
 								GdkGC            *gc,
-								gint              x, 
+								gint              x,
 								gint              y,
 								PangoLayoutLine  *line)
 {
-	GSList *tmp_list = line->runs;
-	PangoRectangle logical_rect;
-	gint x_off = 0;
-
-	while (tmp_list)
-	{
-		PangoLayoutRun *run = tmp_list->data;
-
-		pango_glyph_string_extents (run->glyphs, run->item->analysis.font,
-											 NULL, &logical_rect);
-
-		gdk_draw_glyphs (drawable, gc, run->item->analysis.font,
-							  x + x_off / PANGO_SCALE, y, run->glyphs);
-
-		x_off += logical_rect.width;
-		tmp_list = tmp_list->next;
-	}
+	/* Blackbug: use gdk's own line drawer instead of a per-run gdk_draw_glyphs
+	 * loop. The manual loop can't render colour-emoji (COLR/CBDT) glyphs — they
+	 * came out blank — so emoticon→emoji looked broken in the buffer. The gc's
+	 * foreground is honoured exactly as before (one colour per call). */
+	gdk_draw_layout_line (drawable, gc, x, y, line);
 }
 
 static void
@@ -1037,52 +1023,89 @@ gtk_xtext_draw_marker (GtkXText * xtext, textentry * ent, int y)
 
 	gdk_draw_line (xtext->draw_buf, xtext->marker_gc, x, render_y, x + width, render_y);
 
+	/* Blackbug: label the marker so it reads as a proper unread divider,
+	 * "------ new messages ------", centred on the line. */
+	{
+		static const char *label = "new messages";
+		PangoLayout *pl = gtk_widget_create_pango_layout (GTK_WIDGET (xtext), label);
+		int lw = 0, lh = 0, lx, ly;
+
+		pango_layout_get_pixel_size (pl, &lw, &lh);
+		lx = (width - lw) / 2;
+		if (lx < 0)
+			lx = 0;
+		ly = render_y - lh / 2;
+		/* punch a gap in the line so the text sits in clear space */
+		gdk_draw_rectangle (xtext->draw_buf, xtext->bgc, TRUE, lx - 8, ly, lw + 16, lh);
+		gdk_draw_layout (xtext->draw_buf, xtext->marker_gc, lx, ly, pl);
+		g_object_unref (pl);
+	}
+
 	if (gtk_window_has_toplevel_focus (GTK_WINDOW (gtk_widget_get_toplevel (GTK_WIDGET (xtext)))))
 	{
 		xtext->buffer->marker_seen = TRUE;
 	}
 }
 
-/* Blackbug.IRC: a subtle brand watermark in the bottom-right of the chat
- * window — "— вℓα¢квυg.org 🐞". Drawn after each paint, low-alpha so it never
- * gets in the way of reading. */
-static void
-gtk_xtext_draw_watermark (GtkXText *xtext)
+/* Blackbug.IRC: a persistent brand watermark — baked into the xtext BACKGROUND
+ * pixmap (bottom-right), exactly like the web client's fixed CSS background.
+ * The text scrolls over it and it never moves (xtext skips the scroll bitblt
+ * whenever a bg pixmap is set). Rebuilt on resize / theme change. */
+void
+gtk_xtext_set_watermark (GtkXText *xtext)
 {
 	GtkWidget *widget = GTK_WIDGET (xtext);
 	static const char *mark =
 		"\342\200\224 \320\262\342\204\223\316\261\302\242\320\272\320\262\317\205g.org \360\237\220\236";
+	int W, H, tw = 0, th = 0;
+	double lum;
+	GdkColor bg;
+	GdkPixmap *pm;
 	cairo_t *cr;
 	PangoLayout *pl;
 	PangoFontDescription *fd;
-	int tw = 0, th = 0;
-	double lum;
-	GdkColor bg;
 
-	if (!widget->window || widget->allocation.width < 120)
+	if (!gtk_widget_get_realized (widget) || !widget->window)
+		return;
+	W = widget->allocation.width;
+	H = widget->allocation.height;
+	if (W < 40 || H < 40)
 		return;
 
-	cr = gdk_cairo_create (widget->window);
+	bg = xtext->palette[XTEXT_BG];
+
+	pm = gdk_pixmap_new (widget->window, W, H, -1);
+	cr = gdk_cairo_create (pm);
+
+	/* fill with the theme background colour */
+	cairo_set_source_rgb (cr, bg.red / 65535.0, bg.green / 65535.0,
+						  bg.blue / 65535.0);
+	cairo_paint (cr);
+
+	/* the watermark, bottom-right, faint */
 	pl = gtk_widget_create_pango_layout (widget, mark);
 	fd = pango_font_description_from_string ("Sans 8");
 	pango_layout_set_font_description (pl, fd);
 	pango_layout_get_pixel_size (pl, &tw, &th);
 
-	/* contrast: light watermark on a dark bg, dark on a light bg */
-	bg = xtext->palette[XTEXT_BG];
 	lum = (0.299 * bg.red + 0.587 * bg.green + 0.114 * bg.blue) / 65535.0;
 	if (lum < 0.5)
-		cairo_set_source_rgba (cr, 1, 1, 1, 0.16);	/* dark theme */
+		cairo_set_source_rgba (cr, 1, 1, 1, 0.34);	/* dark theme */
 	else
-		cairo_set_source_rgba (cr, 0, 0, 0, 0.20);	/* light theme */
+		cairo_set_source_rgba (cr, 0, 0, 0, 0.32);	/* light theme */
 
-	cairo_move_to (cr, widget->allocation.width - tw - 12,
-				   widget->allocation.height - th - 7);
+	/* top-right (above the chat) and bottom-right, both fixed */
+	cairo_move_to (cr, W - tw - 14, 8);
+	pango_cairo_show_layout (cr, pl);
+	cairo_move_to (cr, W - tw - 14, H - th - 8);
 	pango_cairo_show_layout (cr, pl);
 
 	pango_font_description_free (fd);
 	g_object_unref (pl);
 	cairo_destroy (cr);
+
+	gtk_xtext_set_background (xtext, pm);	/* takes its own ref */
+	g_object_unref (pm);
 }
 
 static void
@@ -3939,10 +3962,6 @@ gtk_xtext_render_page (GtkXText * xtext)
 
 	/* draw the separator line */
 	gtk_xtext_draw_sep (xtext, -1);
-
-	/* Blackbug: the brand watermark — drawn ONCE here on the full-page render
-	 * (never on partial paints, which would stack copies as you type/scroll). */
-	gtk_xtext_draw_watermark (xtext);
 }
 
 void

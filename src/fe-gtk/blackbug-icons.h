@@ -16,6 +16,7 @@ GdkPixbuf *blackbug_close_icon (int px);
 /* A small activity "heartbeat" sparkline glyph (3 bars) at `px`, tinted
  * `level` 0=idle(grey) 1=activity(blue) 2=mention(red). Caller owns the ref. */
 GdkPixbuf *blackbug_pulse_icon (int px, int level);
+GdkPixbuf *blackbug_count_icon (int n, int px, int mention);
 
 /* A menubar line icon for `key` (one of: view, server, user, settings,
  * window, themes, help), at `px` pixels. NULL for an unknown key. Caller
