@@ -10,7 +10,9 @@
 #include <gdk/gdkkeysyms.h>
 
 #include "../common/hexchat.h"
+#include "../common/hexchatc.h"	/* current_sess */
 #include "../common/fe.h"
+#include "../common/text.h"	/* PrintTextf — in-channel preview lines */
 #include "fe-gtk.h"
 #include "maingui.h"
 #include "blackbug-linkpreview.h"
@@ -372,21 +374,38 @@ lp_html_done (GPid pid, gint status, gpointer data)
 		img  = lp_meta (html, "og:image");
 	}
 
-	lp_build_card (c, title, desc, site, FALSE);
+	/* Blackbug: show the preview as a line INSIDE the channel — no floating card
+	 * to cover the view or get stuck, and the title/info is right there to read. */
+	{
+		session *sess = current_sess;
+		if (sess)
+		{
+			char *p = strstr (c->url, "://");
+			char *host = p ? p + 3 : c->url;
+			char *slash = strchr (host, '/');
+			char *dom = slash ? g_strndup (host, (gsize) (slash - host)) : g_strdup (host);
+
+			if (title && title[0] && desc && desc[0])
+			{
+				char d[140];
+				g_strlcpy (d, desc, sizeof d);
+				PrintTextf (sess, "\0038\342\206\227 link\017 \0039%s\017  \0038%s\017  \0037%s\017",
+							title, dom, d);
+			}
+			else if (title && title[0])
+				PrintTextf (sess, "\0038\342\206\227 link\017 \0039%s\017  \0038%s\017", title, dom);
+			else
+				PrintTextf (sess, "\0038\342\206\227 link\017 \0032%s\017  \0038%s\017", c->url, dom);
+			g_free (dom);
+		}
+	}
 
 	g_free (title);
 	g_free (desc);
 	g_free (site);
-	g_free (html);
-
-	/* done with the html file now */
-	if (c->html_path) { g_unlink (c->html_path); g_free (c->html_path); c->html_path = NULL; }
-
-	if (img && img[0] && (!strncmp (img, "http://", 7) || !strncmp (img, "https://", 8)))
-		lp_fetch_image (c, img);	/* lp_img_done frees c */
-	else
-		lp_ctx_free (c);
 	g_free (img);
+	g_free (html);
+	lp_ctx_free (c);
 }
 
 void
@@ -423,11 +442,19 @@ blackbug_linkpreview_show (const char *url)
 				const char *start = base ? base + 1 : url;
 				gsize tlen = (q && q > start) ? (gsize) (q - start) : strlen (start);
 				char *title = g_strndup (start, tlen);
-				c->big = TRUE;	/* a real image: show it large, not a 96px chip */
-				lp_build_card (c, title[0] ? title : (char *) "image",
-							   NULL, (char *) "image", TRUE);
+				if (current_sess)
+				{
+					char *pp = strstr (url, "://");
+					char *host = pp ? pp + 3 : (char *) url;
+					char *sl = strchr (host, '/');
+					char *dom = sl ? g_strndup (host, (gsize) (sl - host)) : g_strdup (host);
+					PrintTextf (current_sess,
+						"\0038\342\206\227 image\017 \0039%s\017  \0038%s\017",
+						title[0] ? title : "image", dom);
+					g_free (dom);
+				}
 				g_free (title);
-				lp_fetch_image (c, c->url);	/* lp_img_done frees c */
+				lp_ctx_free (c);
 				return;
 			}
 		}
@@ -460,9 +487,7 @@ blackbug_linkpreview_show (const char *url)
 		return;
 	}
 
-	/* instant feedback: show a loading card now, filled in when the fetch lands */
-	lp_build_card (c, NULL, NULL, NULL, TRUE);
-
+	/* no placeholder card — the preview prints inline when the fetch lands */
 	g_child_watch_add (pid, lp_html_done, c);
 }
 

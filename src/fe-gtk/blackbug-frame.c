@@ -18,6 +18,7 @@
 #include "fe-gtk.h"
 #include "blackbug-icons.h"
 #include "blackbug-frame.h"
+#include "blackbug-themes.h"	/* brand animation follows the active theme accent */
 
 #define TB_ICON 15		/* titlebar icon size */
 #define TB_RADIUS 12		/* rounded-corner radius */
@@ -140,11 +141,66 @@ frame_btn (const char *icon, const char *tip, GCallback cb, gpointer win)
 }
 
 /* build the custom title strip at the top of `box`, and strip WM decoration */
+/* Blackbug: the centred title strip brand animates — a shimmer in the ACTIVE
+ * theme's accent hue sweeps across "Blackbug.IRC", with 🐞 and вℓα¢квυg.org
+ * alongside. Follows the theme live (re-reads the accent each frame). */
+static GtkWidget *bb_brand_label = NULL;
+static guint bb_brand_phase = 0;
+
+static void
+bb_brand_gone (GtkWidget *w, gpointer d)
+{
+	if (w == bb_brand_label)
+		bb_brand_label = NULL;	/* widget destroyed → the timer cancels itself */
+}
+
+/* 0xRRGGBB blended toward white by t (0..1) → "#rrggbb" into out[>=8] */
+static void
+bb_shade (unsigned int rgb, double t, char *out)
+{
+	int r = (rgb >> 16) & 0xff, g = (rgb >> 8) & 0xff, b = rgb & 0xff;
+	r += (int) ((255 - r) * t);
+	g += (int) ((255 - g) * t);
+	b += (int) ((255 - b) * t);
+	g_snprintf (out, 8, "#%02x%02x%02x", r, g, b);
+}
+
+static gboolean
+bb_brand_tick (gpointer unused)
+{
+	/* a moving bright crest — lightness of the accent per letter */
+	static const double wave[8] = { 0.0, 0.10, 0.28, 0.52, 0.80, 0.52, 0.28, 0.10 };
+	static const char word[] = "Blackbug.IRC";
+	unsigned int accent = 0x7dd3fc, dim = 0x8b93a7;
+	GString *s;
+	char col[8];
+	int i;
+
+	if (!bb_brand_label)
+		return FALSE;	/* stop */
+
+	blackbug_theme_current (NULL, NULL, &accent, &dim);	/* live theme colours */
+
+	s = g_string_new ("\360\237\220\236  ");	/* 🐞 */
+	for (i = 0; word[i]; i++)
+	{
+		bb_shade (accent, wave[(i + bb_brand_phase) % 8], col);
+		g_string_append_printf (s, "<span weight='bold' foreground='%s'>%c</span>", col, word[i]);
+	}
+	/* middot + вℓα¢квυg.org in the theme's dim colour */
+	bb_shade (dim, 0.0, col);
+	g_string_append_printf (s, "  <span foreground='%s'>\302\267 "
+		"\320\262\342\204\223\316\261\302\242\320\272\320\262\317\205g.org</span>", col);
+	gtk_label_set_markup (GTK_LABEL (bb_brand_label), s->str);
+	g_string_free (s, TRUE);
+	bb_brand_phase++;
+	return TRUE;
+}
+
 void
 blackbug_frame_init (GtkWidget *win, GtkWidget *box)
 {
 	GtkWidget *ebox, *bar, *brand, *spacer;
-	char *mk;
 
 	gtk_window_set_decorated (GTK_WINDOW (win), FALSE);
 
@@ -156,23 +212,31 @@ blackbug_frame_init (GtkWidget *win, GtkWidget *box)
 	gtk_container_set_border_width (GTK_CONTAINER (bar), 2);
 	gtk_container_add (GTK_CONTAINER (ebox), bar);
 
-	brand = gtk_label_new (NULL);
-	mk = g_strdup_printf ("<span weight='bold'>\360\237\220\236  Blackbug.IRC</span>");
-	gtk_label_set_markup (GTK_LABEL (brand), mk);
-	g_free (mk);
-	gtk_misc_set_padding (GTK_MISC (brand), 6, 0);
-	gtk_box_pack_start (GTK_BOX (bar), brand, FALSE, FALSE, 0);
-
-	/* the stretchy middle is also a drag handle */
+	/* left drag-handle spacer (expands) — keeps the brand centred */
 	spacer = gtk_label_new (NULL);
 	gtk_box_pack_start (GTK_BOX (bar), spacer, TRUE, TRUE, 0);
 
-	gtk_box_pack_start (GTK_BOX (bar),
-		frame_btn ("minimize", _("Minimise"), G_CALLBACK (min_cb), win), FALSE, FALSE, 0);
-	gtk_box_pack_start (GTK_BOX (bar),
-		frame_btn ("maximize", _("Maximise / restore"), G_CALLBACK (max_cb), win), FALSE, FALSE, 0);
-	gtk_box_pack_start (GTK_BOX (bar),
+	/* centred, animated brand */
+	brand = gtk_label_new (NULL);
+	gtk_misc_set_padding (GTK_MISC (brand), 6, 0);
+	gtk_box_pack_start (GTK_BOX (bar), brand, FALSE, FALSE, 0);
+	bb_brand_label = brand;
+	bb_brand_phase = 0;
+	bb_brand_tick (NULL);				/* paint immediately */
+	g_signal_connect (brand, "destroy", G_CALLBACK (bb_brand_gone), NULL);
+	g_timeout_add (160, bb_brand_tick, NULL);
+
+	/* right drag-handle spacer (expands) */
+	spacer = gtk_label_new (NULL);
+	gtk_box_pack_start (GTK_BOX (bar), spacer, TRUE, TRUE, 0);
+
+	/* window buttons pinned to the far right (don't shift the centred brand) */
+	gtk_box_pack_end (GTK_BOX (bar),
 		frame_btn ("close", _("Close"), G_CALLBACK (close_cb), win), FALSE, FALSE, 0);
+	gtk_box_pack_end (GTK_BOX (bar),
+		frame_btn ("maximize", _("Maximise / restore"), G_CALLBACK (max_cb), win), FALSE, FALSE, 0);
+	gtk_box_pack_end (GTK_BOX (bar),
+		frame_btn ("minimize", _("Minimise"), G_CALLBACK (min_cb), win), FALSE, FALSE, 0);
 
 	gtk_box_pack_start (GTK_BOX (box), ebox, FALSE, FALSE, 0);
 	gtk_widget_show_all (ebox);

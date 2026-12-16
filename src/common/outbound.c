@@ -120,17 +120,48 @@ random_line (char *file_name)
 	return g_strdup (buf);
 }
 
+/* Blackbug: playful default messages for /part, /quit and /cycle — used only
+ * when you don't type your own reason. */
+static const char *const bb_part_quotes[] = {
+	"\360\237\220\236 scuttling off...",
+	"leaving a trail of pixels.",
+	"brb, feeding the ladybug.",
+	"taking my bug elsewhere. \360\237\220\236",
+	"parted ways (amicably).",
+	"poof.",
+};
+static const char *const bb_quit_quotes[] = {
+	"\360\237\220\236 caught the last bug \342\200\224 see you.",
+	"powering down the hive.",
+	"gone dark \342\200\224 the bouncer keeps watch.",
+	"squashed. \360\237\220\236",
+	"off to touch grass, brb.",
+	"EOF \342\200\224 \320\262\342\204\223\316\261\302\242\320\272\320\262\317\205g.org \360\237\220\236",
+	"reticulating splines... forever.",
+};
+static const char *const bb_cycle_quotes[] = {
+	"\360\237\220\236 refreshing the room...",
+	"brb, re-reticulating.",
+	"blink and you miss it.",
+	"popping out and back. \360\237\220\236",
+};
+static char *
+bb_pick_msg (const char *const *arr, int n)
+{
+	return g_strdup (arr[g_random_int_range (0, n)]);
+}
+
 void
 server_sendpart (server * serv, char *channel, char *reason)
 {
 	if (!reason)
 	{
-		reason = random_line (prefs.hex_irc_part_reason);
+		reason = bb_pick_msg (bb_part_quotes, G_N_ELEMENTS (bb_part_quotes));
 		serv->p_part (serv, channel, reason);
 		g_free (reason);
 	} else
 	{
-		/* reason set by /quit, /close argument */
+		/* reason set by /part, /close argument */
 		serv->p_part (serv, channel, reason);
 	}
 }
@@ -138,14 +169,11 @@ server_sendpart (server * serv, char *channel, char *reason)
 void
 server_sendquit (session * sess)
 {
-	char *rea, *colrea;
+	char *rea;
 
 	if (!sess->quitreason)
 	{
-		colrea = g_strdup (prefs.hex_irc_quit_reason);
-		check_special_chars (colrea, FALSE);
-		rea = random_line (colrea);
-		g_free (colrea);
+		rea = bb_pick_msg (bb_quit_quotes, G_N_ELEMENTS (bb_quit_quotes));
 		sess->server->p_quit (sess->server, rea);
 		g_free (rea);
 	} else
@@ -777,8 +805,12 @@ cmd_cycle (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 
 		if (chan_sess && chan_sess->type == SESS_CHANNEL)
 		{
+			/* Blackbug: cycle with a playful part message, then rejoin */
+			char *crea = bb_pick_msg (bb_cycle_quotes, G_N_ELEMENTS (bb_cycle_quotes));
 			key = chan_sess->channelkey;
-			sess->server->p_cycle (sess->server, chan, key);
+			server_sendpart (sess->server, chan, crea);
+			g_free (crea);
+			sess->server->p_join (sess->server, chan, key ? key : "");
 			return TRUE;
 		}
 	}
